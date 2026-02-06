@@ -1,0 +1,11 @@
+# Prefer using `uv sync` instead. This file is a fallback for pip users.
+torch>=2.2
+torch-geometric>=2.5
+ogb>=1.3.6
+pandas>=1.5
+numpy>=1.23
+scikit-learn>=1.2
+pyyaml>=6.0
+matplotlib>=3.6
+seaborn>=0.12
+tqdm>=4.64

@@ -1,0 +1,27 @@
+dataset:
+  name: dgraphfin
+  data_dir: data/dgraphfin
+  temporal_split: false
+  num_time_bins: 100
+
+model:
+  hidden_dim: 128
+  num_layers: 2
+  dropout: 0.3
+  rel_dim: 32
+  time_dim: 32
+
+training:
+  lr: 0.001
+  weight_decay: 0.0001
+  epochs: 200
+  patience: 20
+  batch_size: 1024
+  num_neighbors: [15, 10]
+  loss_type: weighted_ce
+
+splits:
+  type: official
+
+seed: 42
+results_dir: results/dgraphfin
