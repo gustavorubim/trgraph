@@ -18,7 +18,8 @@ uv sync
 uv run python scripts/setup.py
 
 # With Jupyter notebook support
-uv sync --extra notebook && uv run python scripts/setup.py
+uv sync --extra notebook
+uv run python scripts/setup.py
 ```
 
 ### Platform Support
