@@ -20,6 +20,9 @@ uv run python scripts/setup.py
 # With Jupyter notebook support
 uv sync --extra notebook
 uv run python scripts/setup.py
+
+# Test torch cuda
+python -c "import torch; print('torch',torch.__version__); print('built_with_cuda',torch.version.cuda); print('cuda_available',torch.cuda.is_available()); print('gpu',torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'none')"
 ```
 
 ### Platform Support
