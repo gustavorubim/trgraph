@@ -65,3 +65,32 @@ class GraphData:
                 count = (self.y == c).sum().item()
                 lines.append(f"  Class {c}: {count} ({100*count/labeled:.1f}%)")
         return "\n".join(lines)
+
+
+def preprocess_features(
+    x: Tensor,
+    train_mask: Tensor,
+    feature_scaling: str = "none",
+    missing_indicators: bool = False,
+    missing_sentinel: float = -1.0,
+) -> Tensor:
+    """Apply optional feature preprocessing using train-split statistics only."""
+    if feature_scaling not in {"none", "zscore_train"}:
+        raise ValueError(
+            f"Unsupported feature_scaling '{feature_scaling}'. Use 'none' or 'zscore_train'."
+        )
+
+    x_proc = x.float()
+
+    if feature_scaling == "zscore_train":
+        train_x = x_proc[train_mask]
+        if train_x.numel() > 0:
+            mean = train_x.mean(dim=0, keepdim=True)
+            std = train_x.std(dim=0, keepdim=True, unbiased=False).clamp(min=1e-6)
+            x_proc = (x_proc - mean) / std
+
+    if missing_indicators:
+        indicators = (x == missing_sentinel).float()
+        x_proc = torch.cat([x_proc, indicators], dim=1)
+
+    return x_proc

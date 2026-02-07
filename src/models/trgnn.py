@@ -8,6 +8,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch_geometric.nn import MessagePassing
+from torch_geometric.utils import softmax
 
 
 class TRGNNConv(MessagePassing):
@@ -25,16 +26,21 @@ class TRGNNConv(MessagePassing):
         rel_dim: int,
         time_dim: int,
         aggr: str = "mean",
+        attn_heads: int = 4,
     ):
-        if aggr not in {"mean", "sum", "add"}:
-            raise ValueError(f"Unsupported aggregation '{aggr}'. Use one of: mean, sum, add.")
-        pyg_aggr = "add" if aggr == "sum" else aggr
+        if aggr not in {"mean", "sum", "add", "attn"}:
+            raise ValueError(f"Unsupported aggregation '{aggr}'. Use one of: mean, sum, add, attn.")
+        self.use_attention = aggr == "attn"
+        pyg_aggr = "add" if aggr in {"sum", "attn"} else aggr
         super().__init__(aggr=pyg_aggr, flow="source_to_target")
+        self.attn_heads = attn_heads
         self.msg_mlp = nn.Sequential(
             nn.Linear(in_dim + rel_dim + time_dim, out_dim),
             nn.ReLU(),
             nn.Linear(out_dim, out_dim),
         )
+        if self.use_attention:
+            self.attn_score = nn.Linear(2 * in_dim + rel_dim + time_dim, attn_heads)
         self.update_mlp = nn.Sequential(
             nn.Linear(out_dim, out_dim),
             nn.ReLU(),
@@ -49,9 +55,18 @@ class TRGNNConv(MessagePassing):
         h_residual = self.residual_proj(x)
         return self.norm(h_residual + h_update)
 
-    def message(self, x_j, edge_rel_emb, edge_time_emb):
+    def message(self, x_i, x_j, edge_rel_emb, edge_time_emb, index):
         combined = torch.cat([x_j, edge_rel_emb, edge_time_emb], dim=-1)
-        return self.msg_mlp(combined)
+        msg = self.msg_mlp(combined)
+        if not self.use_attention:
+            return msg
+
+        attn_input = torch.cat([x_i, x_j, edge_rel_emb, edge_time_emb], dim=-1)
+        alpha = self.attn_score(attn_input)
+        alpha = F.leaky_relu(alpha, negative_slope=0.2)
+        alpha = softmax(alpha, index=index)
+        alpha = alpha.mean(dim=-1, keepdim=True)
+        return msg * alpha
 
 
 class TRGNN(nn.Module):
@@ -69,6 +84,8 @@ class TRGNN(nn.Module):
         num_layers: int = 2,
         dropout: float = 0.3,
         aggr: str = "mean",
+        time_encoding: str = "absolute",
+        attn_heads: int = 4,
         use_relation: bool = True,
         use_time: bool = True,
     ):
@@ -76,6 +93,13 @@ class TRGNN(nn.Module):
         self.use_relation = use_relation
         self.use_time = use_time
         self.dropout = dropout
+        self.time_encoding = time_encoding
+        self.num_time_steps = num_time_steps
+
+        if self.time_encoding not in {"absolute", "relative"}:
+            raise ValueError(
+                f"Unsupported time_encoding '{self.time_encoding}'. Use 'absolute' or 'relative'."
+            )
 
         actual_rel_dim = rel_dim if use_relation else 0
         actual_time_dim = time_dim if use_time else 0
@@ -89,10 +113,35 @@ class TRGNN(nn.Module):
         for i in range(num_layers):
             in_c = in_dim if i == 0 else hidden_dim
             self.convs.append(
-                TRGNNConv(in_c, hidden_dim, actual_rel_dim, actual_time_dim, aggr=aggr)
+                TRGNNConv(
+                    in_c,
+                    hidden_dim,
+                    actual_rel_dim,
+                    actual_time_dim,
+                    aggr=aggr,
+                    attn_heads=attn_heads,
+                )
             )
 
         self.classifier = nn.Linear(hidden_dim, out_dim)
+
+    def _compute_relative_edge_time(self, edge_index, edge_time):
+        if edge_time is None:
+            return edge_time
+        if edge_time.numel() == 0:
+            return edge_time
+
+        num_nodes = int(edge_index.max().item()) + 1 if edge_index.numel() > 0 else 0
+        if num_nodes == 0:
+            return edge_time
+
+        t_min = edge_time.min()
+        node_latest = edge_time.new_full((num_nodes,), t_min)
+        src, dst = edge_index[0], edge_index[1]
+        node_latest.scatter_reduce_(0, src, edge_time, reduce="amax", include_self=True)
+        node_latest.scatter_reduce_(0, dst, edge_time, reduce="amax", include_self=True)
+        rel_time = node_latest[dst] - edge_time
+        return rel_time.clamp(min=0, max=self.num_time_steps - 1)
 
     def _compute_edge_embeddings(self, x, edge_index, edge_type, edge_time):
         if self.use_relation and edge_type is not None:
@@ -101,7 +150,11 @@ class TRGNN(nn.Module):
             edge_rel_emb = x.new_zeros(edge_index.size(1), 0)
 
         if self.use_time and edge_time is not None:
-            edge_time_emb = self.time_embedding(edge_time)
+            if self.time_encoding == "relative":
+                time_ids = self._compute_relative_edge_time(edge_index, edge_time)
+            else:
+                time_ids = edge_time
+            edge_time_emb = self.time_embedding(time_ids)
         else:
             edge_time_emb = x.new_zeros(edge_index.size(1), 0)
 

@@ -1,0 +1,90 @@
+study_name: dgraphfin_oat
+
+base_configs:
+  official: configs/dgraphfin.yaml
+  temporal: configs/dgraphfin_temporal.yaml
+
+seeds_screen: [42]
+seeds_confirm: [42, 123, 456]
+
+metric_policy:
+  primary: ap
+  tie_break: recall@100
+
+interventions:
+  I00_sum_aggr:
+    description: Use sum aggregation instead of mean.
+    patch:
+      model:
+        aggr: sum
+
+  I01_focal_class_alpha:
+    description: Use focal loss with class-conditional alpha.
+    patch:
+      training:
+        loss_type: focal_class_alpha
+
+  I02_class_balanced_ce:
+    description: Use class-balanced cross-entropy (effective number).
+    patch:
+      training:
+        loss_type: class_balanced_ce
+
+  I03_balanced_pos_sampler:
+    description: Use balanced positive seed-node sampling.
+    patch:
+      training:
+        sampler_type: balanced_pos
+        sampler_pos_fraction: 0.5
+
+  I04_feature_scale_missing:
+    description: Apply train-stat z-score scaling and missing indicators.
+    patch:
+      dataset:
+        feature_scaling: zscore_train
+        missing_indicators: true
+
+  I05_relative_time_encoding:
+    description: Use relative (delta) time encoding in TR-GNN.
+    patch:
+      model:
+        time_encoding: relative
+
+  I06_quantile_time_bins:
+    description: Use quantile timestamp binning.
+    patch:
+      dataset:
+        time_binning: quantile
+
+  I07_causal_eval_mode:
+    description: Use causal evaluation masking during val/test inference.
+    patch:
+      training:
+        eval_mode: causal
+
+  I08_attn_trgnn_layer:
+    description: Use attention aggregation in TRGNNConv.
+    patch:
+      model:
+        aggr: attn
+        attn_heads: 4
+
+  I09_reverse_edges_relid:
+    description: Add reverse edges with separate relation IDs.
+    patch:
+      dataset:
+        add_reverse_edges: true
+
+decision_policy:
+  screen_promote_min_delta: -0.0005
+  confirm_min_official_delta: 0.001
+  confirm_min_temporal_delta: -0.0005
+  confirm_min_seed_wins: 2
+
+cumulative_policy:
+  min_incremental_official_delta: 0.0005
+  min_incremental_temporal_delta: -0.0005
+
+execution:
+  results_root: results/studies/dgraphfin_oat
+  resume: true

@@ -12,7 +12,12 @@ import torch.nn as nn
 from torch.utils.tensorboard import SummaryWriter
 
 from src.datasets.common import GraphData
-from src.training.losses import compute_class_weights, focal_loss, weighted_cross_entropy
+from src.training.losses import (
+    compute_class_balanced_weights,
+    compute_class_weights,
+    focal_loss,
+    weighted_cross_entropy,
+)
 from src.training.metrics import MetricResult, compute_metrics, find_best_threshold
 from src.utils.sampling import get_neighbor_loader
 from src.utils.seed import get_device
@@ -36,6 +41,10 @@ class Trainer:
         loss_type: str = "weighted_ce",
         focal_alpha: float = 0.25,
         focal_gamma: float = 2.0,
+        class_balance_beta: float = 0.9999,
+        sampler_type: str = "standard",
+        sampler_pos_fraction: float = 0.5,
+        eval_mode: str = "transductive",
         device: torch.device | str | None = None,
         results_dir: str | Path = "results",
         run_name: str | None = None,
@@ -52,8 +61,17 @@ class Trainer:
         self.loss_type = loss_type
         self.focal_alpha = focal_alpha
         self.focal_gamma = focal_gamma
+        self.class_balance_beta = class_balance_beta
+        self.sampler_type = sampler_type
+        self.sampler_pos_fraction = sampler_pos_fraction
+        self.eval_mode = eval_mode
         self.results_dir = Path(results_dir)
         self.results_dir.mkdir(parents=True, exist_ok=True)
+
+        if self.eval_mode not in {"transductive", "causal"}:
+            raise ValueError(
+                f"Unsupported eval_mode '{self.eval_mode}'. Use 'transductive' or 'causal'."
+            )
 
         self.optimizer = torch.optim.Adam(
             model.parameters(), lr=lr, weight_decay=weight_decay
@@ -62,8 +80,15 @@ class Trainer:
         # Compute class weights on train labels
         train_labels = data.y[data.train_mask]
         self.class_weights = compute_class_weights(train_labels, data.num_classes).to(self.device)
+        self.cb_class_weights = compute_class_balanced_weights(
+            train_labels, data.num_classes, beta=self.class_balance_beta
+        ).to(self.device)
+        self.focal_class_alpha = (self.class_weights / self.class_weights.sum().clamp(min=1e-8)).to(
+            self.device
+        )
 
         self.uses_graph = getattr(model, "uses_graph", True)
+        self._node_latest_cache: torch.Tensor | None = None
 
         # TensorBoard
         tb_dir = self.results_dir / "tb" / (run_name or model.__class__.__name__)
@@ -75,6 +100,17 @@ class Trainer:
                 logits, targets, alpha=self.focal_alpha, gamma=self.focal_gamma,
                 weight=self.class_weights, mask=mask,
             )
+        if self.loss_type == "focal_class_alpha":
+            return focal_loss(
+                logits,
+                targets,
+                gamma=self.focal_gamma,
+                class_alpha=self.focal_class_alpha,
+                weight=self.class_weights,
+                mask=mask,
+            )
+        if self.loss_type == "class_balanced_ce":
+            return weighted_cross_entropy(logits, targets, weight=self.cb_class_weights, mask=mask)
         return weighted_cross_entropy(logits, targets, weight=self.class_weights, mask=mask)
 
     def train(self) -> dict:
@@ -122,8 +158,12 @@ class Trainer:
             self.model.to(self.device)
 
         # Tune threshold on validation set
-        val_logits = self._get_logits()
-        threshold = find_best_threshold(val_logits, self.data.y.to(self.device), self.data.val_mask.to(self.device))
+        val_logits = self._get_logits(mask=self.data.val_mask, causal=(self.eval_mode == "causal"))
+        threshold = find_best_threshold(
+            val_logits,
+            self.data.y.to(self.device),
+            self.data.val_mask.to(self.device),
+        )
 
         # Final test evaluation
         test_metrics = self._evaluate(self.data.test_mask, threshold=threshold)
@@ -163,6 +203,10 @@ class Trainer:
             "batch_size": self.batch_size,
             "num_neighbors": str(self.num_neighbors),
             "loss_type": self.loss_type,
+            "class_balance_beta": self.class_balance_beta,
+            "sampler_type": self.sampler_type,
+            "sampler_pos_fraction": self.sampler_pos_fraction,
+            "eval_mode": self.eval_mode,
             "device": str(self.device),
             "num_params": sum(p.numel() for p in self.model.parameters()),
             "num_nodes": self.data.x.size(0),
@@ -174,6 +218,7 @@ class Trainer:
             "val_nodes": int(self.data.val_mask.sum()),
             "test_nodes": int(self.data.test_mask.sum()),
             "class_weights": str(self.class_weights.tolist()),
+            "cb_class_weights": str(self.cb_class_weights.tolist()),
         }
         text = "\n".join(f"**{k}**: {v}" for k, v in hparams.items())
         self.writer.add_text("Hyperparameters", text, 0)
@@ -186,6 +231,8 @@ class Trainer:
             "hparam/weight_decay": self.weight_decay,
             "hparam/batch_size": self.batch_size,
             "hparam/loss_type": self.loss_type,
+            "hparam/sampler_type": self.sampler_type,
+            "hparam/eval_mode": self.eval_mode,
             "hparam/num_layers": len(self.num_neighbors),
             "hparam/num_params": sum(p.numel() for p in self.model.parameters()),
         }
@@ -221,6 +268,8 @@ class Trainer:
         loader = get_neighbor_loader(
             self.data, self.data.train_mask,
             num_neighbors=self.num_neighbors, batch_size=self.batch_size,
+            sampler_type=self.sampler_type,
+            pos_fraction=self.sampler_pos_fraction,
         )
         total_loss = 0.0
         total_nodes = 0
@@ -250,14 +299,14 @@ class Trainer:
     @torch.no_grad()
     def _evaluate(self, mask: torch.Tensor, threshold: float | None = None) -> MetricResult:
         self.model.eval()
-        logits = self._get_logits()
+        logits = self._get_logits(mask=mask, causal=(self.eval_mode == "causal"))
         return compute_metrics(logits, self.data.y.to(self.device), mask.to(self.device), threshold=threshold)
 
     @torch.no_grad()
     def _get_test_predictions(self, threshold: float) -> tuple[list[float], list[int]]:
         """Get softmax probabilities and labels for test nodes."""
         self.model.eval()
-        logits = self._get_logits()
+        logits = self._get_logits(mask=self.data.test_mask, causal=(self.eval_mode == "causal"))
         mask = self.data.test_mask.to(self.device)
         y = self.data.y.to(self.device)
         valid = (y >= 0) & mask
@@ -291,14 +340,60 @@ class Trainer:
         return path
 
     @torch.no_grad()
-    def _get_logits(self) -> torch.Tensor:
+    def _get_node_latest(self, data_dev: GraphData) -> torch.Tensor:
+        if self._node_latest_cache is not None:
+            return self._node_latest_cache.to(self.device)
+
+        edge_index = data_dev.edge_index
+        edge_time = data_dev.edge_time
+        if edge_time.numel() == 0:
+            node_latest = torch.zeros(data_dev.x.size(0), dtype=torch.long, device=self.device)
+        else:
+            t_min = edge_time.min()
+            node_latest = torch.full((data_dev.x.size(0),), t_min, dtype=edge_time.dtype, device=self.device)
+            src, dst = edge_index[0], edge_index[1]
+            node_latest.scatter_reduce_(0, src, edge_time, reduce="amax", include_self=True)
+            node_latest.scatter_reduce_(0, dst, edge_time, reduce="amax", include_self=True)
+
+        self._node_latest_cache = node_latest.detach().cpu()
+        return node_latest
+
+    @torch.no_grad()
+    def _causal_edge_mask(self, data_dev: GraphData, mask: torch.Tensor) -> torch.Tensor:
+        """Build edge mask such that only edges up to the split cutoff are visible."""
+        edge_time = data_dev.edge_time
+        if edge_time.numel() == 0:
+            return torch.ones(data_dev.edge_index.size(1), dtype=torch.bool, device=self.device)
+
+        eval_nodes = mask.to(self.device).nonzero(as_tuple=True)[0]
+        if eval_nodes.numel() == 0:
+            return torch.ones(data_dev.edge_index.size(1), dtype=torch.bool, device=self.device)
+
+        node_latest = self._get_node_latest(data_dev)
+        cutoff = node_latest[eval_nodes].max()
+        return edge_time <= cutoff
+
+    @torch.no_grad()
+    def _get_logits(self, mask: torch.Tensor | None = None, causal: bool = False) -> torch.Tensor:
         """Get logits for all nodes (full-batch inference)."""
         self.model.eval()
         data_dev = self.data.to(self.device)
         if self.uses_graph:
+            edge_index = data_dev.edge_index
+            edge_type = data_dev.edge_type
+            edge_time = data_dev.edge_time
+
+            if causal and mask is not None:
+                edge_mask = self._causal_edge_mask(data_dev, mask)
+                edge_index = edge_index[:, edge_mask]
+                edge_type = edge_type[edge_mask]
+                edge_time = edge_time[edge_mask]
+
             return self.model(
-                data_dev.x, data_dev.edge_index,
-                edge_type=data_dev.edge_type, edge_time=data_dev.edge_time,
+                data_dev.x,
+                edge_index,
+                edge_type=edge_type,
+                edge_time=edge_time,
             )
         return self.model(data_dev.x)
 

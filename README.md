@@ -311,6 +311,10 @@ uv run python scripts/run_ablations.py --config configs/elliptic_tx.yaml --seed 
 
 # regenerate plots/tables
 uv run python scripts/plot_results.py --results_dir results/
+
+# one-at-a-time intervention study (DGraphFin official + temporal)
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage all
+uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml
 ```
 
 ## Ablations (TR-GNN)

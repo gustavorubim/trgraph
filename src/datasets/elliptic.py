@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from .common import GraphData
+from .common import GraphData, preprocess_features
 
 
 def _map_labels(classes_series: pd.Series) -> torch.Tensor:
@@ -77,6 +77,8 @@ def load_elliptic_tx(
     train_range: tuple[int, int] = (1, 34),
     val_range: tuple[int, int] = (35, 41),
     test_range: tuple[int, int] = (42, 49),
+    feature_scaling: str = "none",
+    missing_indicators: bool = False,
 ) -> GraphData:
     """Load Elliptic++ transaction-only view.
 
@@ -124,6 +126,13 @@ def load_elliptic_tx(
     test_mask = labeled & (node_time_raw >= test_range[0]) & (node_time_raw <= test_range[1])
 
     x = torch.tensor(features, dtype=torch.float32)
+    x = preprocess_features(
+        x=x,
+        train_mask=train_mask,
+        feature_scaling=feature_scaling,
+        missing_indicators=missing_indicators,
+        missing_sentinel=-1.0,
+    )
 
     return GraphData(
         x=x,
@@ -145,6 +154,8 @@ def load_elliptic_addr(
     train_ratio: float = 0.7,
     val_ratio: float = 0.15,
     stratified: bool = True,
+    feature_scaling: str = "none",
+    missing_indicators: bool = False,
 ) -> GraphData:
     """Load Elliptic++ address (wallet) only view.
 
@@ -195,6 +206,13 @@ def load_elliptic_addr(
     )
 
     x = torch.tensor(features, dtype=torch.float32)
+    x = preprocess_features(
+        x=x,
+        train_mask=train_mask,
+        feature_scaling=feature_scaling,
+        missing_indicators=missing_indicators,
+        missing_sentinel=-1.0,
+    )
 
     return GraphData(
         x=x,
