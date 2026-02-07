@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -309,6 +310,16 @@ def run_plots():
         logger.warning("No results directory found, skipping plots")
         return
 
+    docs_fig_dir = Path("docs") / "figures"
+    docs_fig_dir.mkdir(parents=True, exist_ok=True)
+
+    def mirror_report_figures(config_name: str, fig_dir: Path):
+        """Mirror generated plots to docs/figures with stable prefixed names."""
+        for png_path in sorted(fig_dir.glob("*.png")):
+            target = docs_fig_dir / f"{config_name}_{png_path.name}"
+            shutil.copy2(png_path, target)
+        logger.info(f"Mirrored plots to {docs_fig_dir} for {config_name}")
+
     for subdir in sorted(root.iterdir()):
         if subdir.is_dir() and subdir.name != "figures":
             results = load_results(subdir)
@@ -322,6 +333,7 @@ def run_plots():
                 plot_ablation_deltas(results, fig_dir)
                 plot_confusion_matrices(results, fig_dir)
                 plot_tsne_embeddings(subdir, fig_dir)
+                mirror_report_figures(subdir.name, fig_dir)
 
 
 def main():

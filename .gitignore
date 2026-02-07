@@ -2,7 +2,7 @@
 data/
 
 # Results and checkpoints
-results/
+results/**/*.npz
 *.pt
 *.pth
 *.ckpt
