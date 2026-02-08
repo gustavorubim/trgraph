@@ -68,10 +68,10 @@ Question/goal: What incremental capability does each model add?
 
 ```mermaid
 flowchart LR
-    A[MLP\nNode features only] --> B[Deep MLP\nMore capacity, no graph]
-    B --> C[GraphSAGE\n+ Neighborhood aggregation]
-    C --> D[R-GCN\n+ Relation-specific transforms]
-    D --> E[TR-GNN\n+ Temporal and relation embeddings in messages]
+    A["MLP<br/>Node features only"] --> B["Deep MLP<br/>More capacity, no graph"];
+    B --> C["GraphSAGE<br/>+ Neighborhood aggregation"];
+    C --> D["R-GCN<br/>+ Relation-specific transforms"];
+    D --> E["TR-GNN<br/>+ Temporal and relation embeddings in messages"];
 ```
 
 **Figure 1.** Model capability ladder used in the baseline matrix.
@@ -84,17 +84,17 @@ Question/goal: How TR-GNN injects relation and time information.
 
 ```mermaid
 flowchart TD
-    N[Neighbor node state h_j] --> CAT
-    R[Relation embedding e_rel(r)] --> CAT
-    T[Time embedding e_time(t)] --> CAT
-    CAT[Concatenate h_j || e_rel || e_time] --> MLP1[Message MLP]
-    MLP1 --> AGG[Aggregate over neighbors]
-    AGG --> U[Update MLP]
-    H[Current node state h_i] --> RES[Residual projection]
-    RES --> ADD[Add]
-    U --> ADD
-    ADD --> LN[LayerNorm]
-    LN --> OUT[Updated node state h_i']
+    N["Neighbor node state h_j"] --> CAT;
+    R["Relation embedding e_rel(r)"] --> CAT;
+    T["Time embedding e_time(t)"] --> CAT;
+    CAT["Concatenate h_j + e_rel + e_time"] --> MLP1["Message MLP"];
+    MLP1 --> AGG["Aggregate over neighbors"];
+    AGG --> U["Update MLP"];
+    H["Current node state h_i"] --> RES["Residual projection"];
+    RES --> ADD["Add"];
+    U --> ADD;
+    ADD --> LN["LayerNorm"];
+    LN --> OUT["Updated node state h_i_next"];
 ```
 
 **Figure 2.** TR-GNN message -> aggregate -> update block with residual path.
@@ -495,7 +495,7 @@ Transition: Conclusion summarizes final operational recommendation and reproduci
 
 ## 6. Conclusion and Reproducibility
 
-This report establishes a connected, evidence-first path from baseline benchmarking to final promoted TR-GNN deployment settings.
+This study demonstrates two connected outcomes. First, the baseline matrix and ablation evidence show that graph structure is the primary source of fraud-detection performance and that TR-GNN is strongest when temporal-relational signals are aligned with the right graph semantics. Second, the operational optimization loop (screen -> confirm -> cumulative) converts those insights into deployable gains on the hardest setting (DGraphFin), improving TR-GNN AP from 0.0390 to 0.0561 on official split and from 0.0293 to 0.0440 on temporal split, with gains reproduced in the standard pipeline. The value of our novel proposal is therefore dual: a temporal-relational message-passing architecture and a decision-driven methodology that reliably turns experimental findings into stable, auditable model improvements.
 
 Final result:
 - Official AP: 0.0390 -> 0.0561 (+0.0171)
@@ -509,6 +509,8 @@ Operational recommendation:
 1. Start from graph message passing as baseline capability.
 2. Use gated intervention flow (screen -> confirm -> cumulative).
 3. Freeze only interventions that survive multi-seed and cross-split constraints.
+
+In practical terms, this work contributes more than a single model variant: it provides a reusable blueprint for how to evolve fraud GNN systems under real constraints, where robustness across seeds and splits matters as much as raw single-run performance.
 
 Reproducibility artifacts:
 - `configs/dgraphfin_promoted.yaml`
