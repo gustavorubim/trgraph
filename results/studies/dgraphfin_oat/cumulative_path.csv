@@ -1,0 +1,5 @@
+step,candidate,trial_label,accepted,inc_official_ap,inc_temporal_ap,current_label_after_step
+1,I09_reverse_edges_relid,I09_reverse_edges_relid,True,0.01527622249578127,0.014210920595994207,I09_reverse_edges_relid
+2,I05_relative_time_encoding,I09_reverse_edges_relid+I05_relative_time_encoding,False,-7.565009273190204e-05,-0.00036366264775550966,I09_reverse_edges_relid
+3,I00_sum_aggr,I09_reverse_edges_relid+I00_sum_aggr,True,0.0015991443909594005,0.0008435501486634134,I09_reverse_edges_relid+I00_sum_aggr
+4,I08_attn_trgnn_layer,I09_reverse_edges_relid+I00_sum_aggr+I08_attn_trgnn_layer,False,-0.0015997052661107791,-0.0006390595856723413,I09_reverse_edges_relid+I00_sum_aggr

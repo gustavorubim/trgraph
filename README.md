@@ -317,6 +317,88 @@ uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml
 uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml
 ```
 
+By default, study-specific plots are written to:
+- `results/studies/dgraphfin_oat/plots`
+
+You can override the plot output folder:
+
+```bash
+uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml --plot-dir results/studies/dgraphfin_oat/plots
+```
+
+## OAT Study (DGraphFin)
+
+This repository includes a reproducible one-at-a-time (OAT) study framework for TR-GNN improvements on:
+- `configs/dgraphfin.yaml` (official split)
+- `configs/dgraphfin_temporal.yaml` (temporal split)
+
+Study manifest:
+- `configs/studies/dgraphfin_oat.yaml`
+
+Detailed design document:
+- `docs/studies.md`
+
+### Study Summary
+
+The OAT study runs in four stages:
+1. `baseline`: run baseline configs for screen and confirm seeds.
+2. `screen`: run each intervention with seed `42` and promote candidates.
+3. `confirm`: run promoted candidates on seeds `42,123,456` and apply keep/drop rules.
+4. `cumulative`: greedily combine kept interventions and accept only incremental gains.
+
+Primary decision metric:
+- `AP` (tie-break: `Recall@100`)
+
+Default decision thresholds (from manifest):
+- screen promotion: `official AP delta >= -0.0005`
+- keep in confirm:
+  - `official mean AP delta >= +0.001`
+  - `official seed wins >= 2/3`
+  - `temporal mean AP delta >= -0.0005`
+- cumulative accept:
+  - `incremental official AP delta >= +0.0005`
+  - `incremental temporal AP delta >= -0.0005`
+
+### How To Run The Study
+
+Run complete study (recommended):
+
+```bash
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage all
+uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml
+```
+
+Run stage-by-stage:
+
+```bash
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage baseline
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage screen
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage confirm
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage cumulative
+uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml
+```
+
+Resume behavior:
+- runs are resumable by default (`execution.resume: true` in manifest)
+- to force reruns, use `--no-resume`
+
+```bash
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage confirm --no-resume
+```
+
+### Study Outputs
+
+Main artifacts are written under:
+- `results/studies/dgraphfin_oat/`
+
+Key files:
+- `runs.csv`: all executed runs and metrics
+- `decisions.json`: promoted/kept interventions and deltas
+- `cumulative_path.csv`: greedy cumulative acceptance path
+- `plots/*.png`: study-specific plots (screen deltas, confirm deltas, cumulative progression)
+- `artifacts/official/*.json` and `artifacts/temporal/*.json`: per-run result files
+- `docs/studies/dgraphfin_oat_report.md`: generated markdown report
+
 ## Ablations (TR-GNN)
 
 Current ablation set includes:
