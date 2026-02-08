@@ -425,6 +425,132 @@ We ablate TR-GNN components on Elliptic++ TX and DGraphFin (official split), the
 
 ![Figure 26: DGraphFin Temporal t-SNE of test-node embeddings.](figures/dgraphfin_temporal_tsne_embeddings.png)
 
+### 5.5 One-at-a-Time Intervention Study on DGraphFin
+
+The initial multi-dataset benchmark showed that TR-GNN was competitive on Elliptic++ but not clearly better than R-GCN/GraphSAGE on DGraphFin. To operationally improve DGraphFin performance without overfitting to a single run, we executed a one-at-a-time (OAT) intervention study with a fixed decision policy and explicit promotion/keep rules.
+
+Study setup (from `configs/studies/dgraphfin_oat.yaml`):
+- screen stage: seed 42
+- confirm stage: seeds 42, 123, 456
+- primary metric: AP
+- tie-break: Recall@100
+- screen promotion rule: official split AP delta >= -0.0005
+- confirm keep rules: official AP delta >= +0.001, official seed wins >= 2/3, temporal AP delta >= -0.0005
+
+Baseline means used by the study:
+- screen baseline AP: official 0.0402, temporal 0.0281
+- confirm baseline AP: official 0.0388, temporal 0.0292
+
+**Table 6: OAT intervention outcomes on DGraphFin (screen and confirm).**
+
+| Intervention | Change | Screen dAP Official | Screen dAP Temporal | Promoted to confirm | Confirm dAP Official | Confirm dAP Temporal | Keep |
+|---|---|---:|---:|:---:|---:|---:|:---:|
+| I00_sum_aggr | mean -> sum aggregation | +0.0015 | +0.0024 | Yes | +0.0027 | +0.0012 | Yes |
+| I01_focal_class_alpha | focal loss with class-conditional alpha | -0.0134 | -0.0067 | No | - | - | No |
+| I02_class_balanced_ce | class-balanced CE | -0.0025 | +0.0014 | No | - | - | No |
+| I03_balanced_pos_sampler | positive-aware sampler | -0.0127 | -0.0088 | No | - | - | No |
+| I04_feature_scale_missing | z-score + missing indicators | -0.0002 | +0.0017 | Yes | +0.0006 | +0.0004 | No |
+| I05_relative_time_encoding | relative/delta time encoding | +0.0039 | +0.0064 | Yes | +0.0060 | +0.0039 | Yes |
+| I06_quantile_time_bins | quantile time binning | -0.0018 | +0.0013 | No | - | - | No |
+| I07_causal_eval_mode | causal masking at eval | -0.0011 | +0.0012 | No | - | - | No |
+| I08_attn_trgnn_layer | attention aggregation in TRGNNConv | +0.0000 | +0.0018 | Yes | +0.0014 | +0.0000 | Yes |
+| I09_reverse_edges_relid | reverse edges with distinct relation IDs | +0.0132 | +0.0148 | Yes | +0.0144 | +0.0143 | Yes |
+
+The strongest single intervention was `I09_reverse_edges_relid` by a wide margin. Four interventions passed confirm keep (`I00`, `I05`, `I08`, `I09`), then a cumulative greedy pass selected the final deployable set.
+
+**Table 7: Cumulative greedy acceptance path.**
+
+| Step | Candidate | Incremental dAP Official | Incremental dAP Temporal | Accepted | Current cumulative label |
+|---:|---|---:|---:|:---:|---|
+| 1 | I09_reverse_edges_relid | +0.0153 | +0.0142 | Yes | I09_reverse_edges_relid |
+| 2 | I05_relative_time_encoding | -0.0001 | -0.0004 | No | I09_reverse_edges_relid |
+| 3 | I00_sum_aggr | +0.0016 | +0.0008 | Yes | I09_reverse_edges_relid+I00_sum_aggr |
+| 4 | I08_attn_trgnn_layer | -0.0016 | -0.0006 | No | I09_reverse_edges_relid+I00_sum_aggr |
+
+Final study-selected configuration:
+- `I09_reverse_edges_relid + I00_sum_aggr`
+
+This was serialized into:
+- `configs/dgraphfin_promoted.yaml`
+- `configs/dgraphfin_temporal_promoted.yaml`
+
+### 5.6 External Validation of Promoted Presets in the Standard Pipeline
+
+After selecting the cumulative winner from the study runner, we validated it using the normal pipeline entrypoint:
+
+`uv run python scripts/run_all.py --configs configs/dgraphfin_promoted.yaml configs/dgraphfin_temporal_promoted.yaml --seeds 42 123 456 --skip-download`
+
+This step is important because it checks that gains are reproducible outside the study orchestration code path.
+
+**Table 8: AP before vs after promoted presets (mean over seeds 42, 123, 456).**
+
+| Model | Official AP (initial) | Official AP (promoted) | Official dAP | Temporal AP (initial) | Temporal AP (promoted) | Temporal dAP |
+|---|---:|---:|---:|---:|---:|---:|
+| MLP | 0.0268 | 0.0268 | +0.0000 | 0.0173 | 0.0173 | +0.0000 |
+| Deep MLP | 0.0271 | 0.0271 | +0.0000 | 0.0172 | 0.0172 | +0.0000 |
+| GraphSAGE | 0.0379 | 0.0427 | +0.0048 | 0.0312 | 0.0345 | +0.0033 |
+| R-GCN | 0.0401 | 0.0529 | +0.0128 | 0.0308 | 0.0436 | +0.0128 |
+| TR-GNN | 0.0390 | 0.0561 | +0.0171 | 0.0293 | 0.0440 | +0.0147 |
+
+The promoted settings improve every graph model (GraphSAGE, R-GCN, TR-GNN), while feature-only baselines (MLP, Deep MLP) remain unchanged as expected. This indicates that the winning changes primarily improve graph construction and message aggregation quality rather than simply overfitting TR-GNN internals.
+
+**Table 9: TR-GNN detailed before/after metrics under promoted presets.**
+
+| Metric | Official initial | Official promoted | Official delta | Temporal initial | Temporal promoted | Temporal delta |
+|---|---:|---:|---:|---:|---:|---:|
+| AUROC | 0.7597 | 0.8276 | +0.0679 | 0.7963 | 0.8542 | +0.0579 |
+| AP | 0.0390 | 0.0561 | +0.0171 | 0.0293 | 0.0440 | +0.0147 |
+| F1 | 0.0848 | 0.1061 | +0.0212 | 0.0705 | 0.0928 | +0.0223 |
+| Recall@100 | 0.0039 | 0.0066 | +0.0027 | 0.0047 | 0.0057 | +0.0011 |
+| Recall@1000 | 0.0343 | 0.0437 | +0.0095 | 0.0306 | 0.0444 | +0.0138 |
+
+Consistency check between study runner and standard pipeline:
+- study cumulative TR-GNN AP: official 0.0556, temporal 0.0442
+- external promoted run TR-GNN AP: official 0.0561, temporal 0.0440
+
+The differences are very small (< 0.0005 AP), confirming that the promoted gains are reproducible under the normal experiment flow.
+
+**Promoted Run Visualizations**
+
+![Figure 27: DGraphFin promoted (official split) model comparison after applying the selected intervention set.](figures/dgraphfin_promoted_model_comparison.png)
+
+![Figure 28: DGraphFin promoted (temporal split) model comparison after applying the selected intervention set.](figures/dgraphfin_temporal_promoted_model_comparison.png)
+
+![Figure 29: DGraphFin promoted (official split) training curves.](figures/dgraphfin_promoted_training_curves.png)
+
+![Figure 30: DGraphFin promoted (temporal split) training curves.](figures/dgraphfin_temporal_promoted_training_curves.png)
+
+### 5.7 Hypotheses for Why Some Changes Worked and Others Did Not
+
+The study results support several concrete hypotheses.
+
+Why promoted changes likely worked:
+
+1. `I09_reverse_edges_relid` (strongest gain):
+adding reverse edges increases reachable context for directed transactions without discarding directionality (because reverse edges get distinct relation IDs). Fraud patterns often depend on reciprocal or return-flow structure that is under-observed in strictly one-direction message passing.
+
+2. `I00_sum_aggr` (useful incremental gain after `I09`):
+sum aggregation preserves neighborhood mass/volume signals that mean aggregation normalizes away. Once reverse edges expand neighborhoods, preserving total message magnitude appears beneficial for ranking suspicious high-activity subgraphs.
+
+Why individually useful changes were not kept in the final cumulative set:
+
+1. `I05_relative_time_encoding`:
+helpful alone, but after `I09` it produced slightly negative incremental AP in the cumulative step. A plausible explanation is redundancy: reverse-edge expansion may already expose enough temporal-path context that extra relative-time parametrization adds variance without net signal gain.
+
+2. `I08_attn_trgnn_layer`:
+small positive standalone confirm delta, but negative incremental effect once `I09+I00` is active. Attention can over-focus on noisy high-degree neighborhoods in heavily imbalanced data, hurting calibrated ranking when simpler aggregation already captures dominant structure.
+
+Why non-promoted or dropped changes likely underperformed:
+
+1. `I01_focal_class_alpha` and `I03_balanced_pos_sampler`:
+both sharply hurt screen AP on official split. Under this label ratio, stronger reweighting/oversampling can distort probability calibration and increase false positives in top-ranked predictions.
+
+2. `I02_class_balanced_ce`, `I06_quantile_time_bins`, `I07_causal_eval_mode`:
+none met screen promotion criteria. These were either mildly negative on official AP or too small to justify confirmation budget, suggesting limited marginal value under current architecture/training dynamics.
+
+3. `I04_feature_scale_missing`:
+promoted and stable, but confirm official dAP (+0.0006) did not clear the +0.001 keep threshold. This looks like a low-variance but low-effect improvement; potentially useful in larger sweeps, but not strong enough for the current promoted preset.
+
 ---
 
 ## 6. Discussion
@@ -463,32 +589,54 @@ On DGraphFin (11 relations, 100 time steps, 17 input features), Deep MLP has ~72
 
 ### 6.2 Results Analysis
 
-The experimental results paint a nuanced picture of when temporal and relational encodings help fraud detection. The clearest finding is that **graph structure is the dominant factor**: moving from feature-only MLPs to message passing yields the largest performance gains. On Elliptic++ TX, GraphSAGE improves AP by +28.8 points over the MLP baseline (0.2140→0.5017, Table 2), and Recall@100 improves by +0.166 (0.0596→0.2255, Table 3). TR-GNN provides an additional AP improvement on Elliptic++ TX, improving over the strongest AP baseline (R-GCN) by +1.4 points on average (0.5119→0.5255). The deep MLP narrows the gap relative to the shallow MLP but still underperforms graph models, reinforcing that structure — not just parameter count — drives performance.
+The experimental results paint a nuanced picture of when temporal and relational encodings help fraud detection. The clearest finding is that **graph structure is the dominant factor**: moving from feature-only MLPs to message passing yields the largest performance gains. On Elliptic++ TX, GraphSAGE improves AP by +28.8 points over the MLP baseline (0.2140->0.5017, Table 2), and Recall@100 improves by +0.166 (0.0596->0.2255, Table 3). TR-GNN provides an additional AP improvement on Elliptic++ TX, improving over the strongest AP baseline (R-GCN) by +1.4 points on average (0.5119->0.5255). The deep MLP narrows the gap relative to the shallow MLP but still underperforms graph models, reinforcing that structure, not just parameter count, drives performance.
 
-**TR-GNN's benefit is dataset-dependent.** On Elliptic++ TX, TR-GNN achieves the best AUROC/AP and Recall@K (Tables 2–3), while R-GCN achieves the best F1. On Elliptic++ Addr (atemporal, homogeneous), TR-GNN has the best AP/F1, while R-GCN has slightly better AUROC. On DGraphFin, the extreme imbalance limits all models to very low AP (~0.017–0.040). R-GCN achieves the best AP on the official split (0.0400 +/- 0.0009), while GraphSAGE performs best on the temporal split (0.0312 +/- 0.0001). This suggests that class imbalance, not architectural capacity, is the binding constraint on DGraphFin.
+**TR-GNN's benefit is initially dataset-dependent, but can be recovered on DGraphFin with targeted interventions.** In the base matrix (Tables 2-3), TR-GNN is strongest on Elliptic++ TX and competitive on Elliptic++ Addr, but does not lead DGraphFin AP. The OAT study then identified a reproducible intervention pair (`reverse_edges_relid + sum_aggr`) that changes this conclusion in external validation. With promoted presets, TR-GNN becomes the best AP model on both DGraphFin splits: official AP rises from 0.0390 to 0.0561 (+0.0171), and temporal AP rises from 0.0293 to 0.0440 (+0.0147).
 
-**Comparing split strategies on DGraphFin** reveals that the temporal split produces lower performance than the official split for most models (e.g., R-GCN AP drops from 0.0400 to 0.0308), consistent with temporal distribution shift making the task harder. GraphSAGE handles the temporal split best in these runs (AP 0.0312 +/- 0.0001).
+**The promoted gains are not TR-GNN-only; they improve graph representations broadly.** GraphSAGE and R-GCN also gain AP under the promoted presets (official: +0.0048 and +0.0128; temporal: +0.0033 and +0.0128). Feature-only models are unchanged. This pattern supports the hypothesis that the largest DGraphFin bottleneck was graph construction and aggregation semantics (directed reachability + neighborhood mass signal), not only TR-GNN-specific parameterization.
+
+**Comparing split strategies on DGraphFin** still shows temporal generalization is harder than official evaluation, but the gap shrinks materially after promotion. Before promotion, TR-GNN AP was 0.0390 (official) vs 0.0293 (temporal). After promotion, it is 0.0561 vs 0.0440. The temporal split remains harder, yet no longer collapses to the earlier low-AP regime.
 
 ### 6.3 Limitations
 
-Several limitations constrain the scope of our findings. First, we evaluate only two datasets; generalization to other financial domains (e.g., insurance, healthcare) remains unverified. Second, the temporal encoding uses discrete bucketing rather than continuous-time representations, which may lose fine-grained temporal information. Third, our neighbor sampling strategy introduces variance across mini-batches, and full-batch inference for evaluation is memory-intensive on DGraphFin. Fourth, the Elliptic++ address view lacks temporal information entirely, meaning TR-GNN's time embeddings cannot contribute on that configuration. Fifth, while main results are averaged over 3 seeds (42, 123, 456), ablation results are reported for a single seed (42) and are run sequentially within one process, so small differences should not be over-interpreted. Finally, we do not evaluate attention-based aggregation (e.g., GAT-style), which could provide complementary benefits.
+Several limitations constrain the scope of our findings. First, we evaluate only two datasets; generalization to other financial domains (e.g., insurance, healthcare) remains unverified. Second, the temporal encoding uses discrete bucketing rather than continuous-time representations, which may lose fine-grained temporal information. Third, our neighbor sampling strategy introduces variance across mini-batches, and full-batch inference for evaluation is memory-intensive on DGraphFin. Fourth, the Elliptic++ address view lacks temporal information entirely, meaning TR-GNN's time embeddings cannot contribute on that configuration. Fifth, while main and promoted comparisons use 3 seeds (42, 123, 456), we do not report formal significance tests or confidence intervals for intervention deltas. Sixth, the OAT process is decision-focused (promote/keep) and therefore does not exhaustively evaluate higher-order interactions among all intervention combinations. Finally, we do not test whether the promoted DGraphFin interventions transfer to other directed fraud graphs.
 
 ### 6.4 Future Work
 
-Promising directions include: (1) heterogeneous graph modeling for the Elliptic++ hetero view, which connects both transactions and addresses in a bipartite structure; (2) attention-based aggregation that learns to weight neighbors by importance rather than treating all neighbors equally; (3) continuous-time encodings (e.g., sinusoidal or learnable basis functions) for datasets with fine-grained timestamps; (4) self-supervised pre-training on unlabeled nodes to leverage the large fraction of unknown labels for representation learning; and (5) oversampling or more aggressive loss weighting strategies to address the extreme imbalance in DGraphFin.
-
+Promising directions include: (1) heterogeneous graph modeling for the Elliptic++ hetero view, which connects both transactions and addresses in a bipartite structure; (2) interaction-aware intervention search (e.g., pairwise and Bayesian optimization) to go beyond one-at-a-time screening; (3) continuous-time encodings (e.g., sinusoidal or learnable basis functions) for datasets with fine-grained timestamps; (4) self-supervised pre-training on unlabeled nodes to leverage the large fraction of unknown labels for representation learning; and (5) calibration-aware imbalance handling that jointly optimizes AP and alert precision at operational review budgets.
 ---
 
 ## 7. Conclusion
 
-We presented TR-GNN, a temporal-relational graph neural network for fraud detection that jointly encodes edge relation types and temporal information through learned embeddings within the message-passing framework. Through systematic evaluation of five models across four dataset configurations and a 14-run ablation sweep (with a focused 9-variant subset emphasized in Tables 4-5), we demonstrated that graph structure provides the largest single improvement in fraud detection: on Elliptic++ TX, GraphSAGE improves AP by +28.8 points over the MLP baseline (Table 2). TR-GNN further improves AP on Elliptic++ TX over the strongest AP baseline (R-GCN) by +1.4 points on average.
+We presented TR-GNN, a temporal-relational graph neural network for fraud detection that jointly encodes edge relation types and temporal information through learned embeddings in message passing. Across the baseline benchmark matrix, the main result remains that graph structure is the largest performance driver: message-passing models substantially outperform feature-only MLP baselines, and TR-GNN is strongest on Elliptic++ TX.
 
-Ablation results (seed 42) show mixed component effects on Elliptic++ TX (single-component removals hurt AP, while removing both slightly helps) and minimal impact on DGraphFin. Architecture and sampling ablations indicate that 1-hop receptive fields are insufficient on Elliptic++ TX, while 2–3 hops are much stronger; on DGraphFin, architectural differences remain small and unstable. Across both DGraphFin splits, extreme class imbalance limits all models to low absolute AP, suggesting that addressing imbalance is more important than additional architectural sophistication at this extreme.
+The additional contribution of this work is the end-to-end operationalization loop on DGraphFin: hypothesis generation, one-at-a-time intervention testing, confirm-stage gating, cumulative selection, and external validation in the standard pipeline. The study selected a compact promoted set (`I09_reverse_edges_relid + I00_sum_aggr`) rather than adopting every individually positive intervention.
 
-Our results suggest a conditional recommendation: graph-based modeling is the primary performance driver, while additional temporal-relational encoding helps in some settings (notably Elliptic++ TX) but is not universally beneficial (notably DGraphFin under extreme imbalance). The modular design of TR-GNN — with toggleable relation and time components — provides practitioners with a framework to enable these components only when validation data supports their benefit.
+After operationalization, TR-GNN becomes the top AP model on both DGraphFin splits in 3-seed runs:
+- official AP: 0.0390 -> 0.0561 (+0.0171)
+- temporal AP: 0.0293 -> 0.0440 (+0.0147)
+
+The same promoted settings also improve GraphSAGE and R-GCN, while MLP and Deep MLP remain unchanged, supporting a model-agnostic interpretation: the highest-leverage gains came from graph construction and aggregation semantics.
+
+The practical recommendation is therefore two-stage: first, establish graph message passing as the baseline capability; second, use a decision-driven intervention framework (screen -> confirm -> cumulative) to operationalize only those changes that survive multi-seed and cross-split guardrails.
+
+### 7.1 Adopted Changes and Reproducibility
+
+Adopted promoted presets:
+- `configs/dgraphfin_promoted.yaml`
+- `configs/dgraphfin_temporal_promoted.yaml`
+
+Adopted settings:
+- `dataset.add_reverse_edges = true`
+- `model.aggr = sum`
+
+Study-to-pipeline consistency:
+- study cumulative TR-GNN AP: official 0.0556, temporal 0.0442
+- external pipeline TR-GNN AP: official 0.0561, temporal 0.0440
+
+The close agreement confirms that the selected interventions transfer from study runner outputs to the regular training/evaluation workflow.
 
 ---
-
 ## References
 
 [1] Weber, M., Domeniconi, G., Chen, J., Weidele, D. K. I., Bellei, C., Robinson, T., & Leiserson, C. E. (2019). Anti-Money Laundering in Bitcoin: Experimenting with Graph Convolutional Networks for Financial Forensics. *KDD Workshop on Anomaly Detection in Finance*.
