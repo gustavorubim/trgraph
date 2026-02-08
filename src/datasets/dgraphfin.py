@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .common import GraphData
+from .common import GraphData, preprocess_features
 
 
 def load_dgraphfin(
@@ -16,6 +16,10 @@ def load_dgraphfin(
     num_time_bins: int = 100,
     train_ratio: float = 0.7,
     val_ratio: float = 0.15,
+    feature_scaling: str = "none",
+    missing_indicators: bool = False,
+    time_binning: str = "uniform",
+    add_reverse_edges: bool = False,
 ) -> GraphData:
     """Load DGraphFin dataset.
 
@@ -48,7 +52,17 @@ def load_dgraphfin(
 
             dataset = DGraphFinDataset(root=str(data_dir))
             pyg_data = dataset[0]
-            return _from_pyg(pyg_data, temporal_split, num_time_bins, train_ratio, val_ratio)
+            return _from_pyg(
+                pyg_data,
+                temporal_split,
+                num_time_bins,
+                train_ratio,
+                val_ratio,
+                feature_scaling=feature_scaling,
+                missing_indicators=missing_indicators,
+                time_binning=time_binning,
+                add_reverse_edges=add_reverse_edges,
+            )
         except Exception as e:
             raise FileNotFoundError(
                 f"Cannot find DGraphFin data in {data_dir}. "
@@ -83,7 +97,10 @@ def load_dgraphfin(
         raw_time = torch.zeros(edge_index.size(1), dtype=torch.long)
 
     # Bin timestamps
-    edge_time = _bin_timestamps(raw_time, num_time_bins)
+    if add_reverse_edges:
+        edge_index, edge_type, raw_time = _add_reverse_edges(edge_index, edge_type, raw_time)
+
+    edge_time = _bin_timestamps(raw_time, num_time_bins, mode=time_binning)
 
     num_nodes = x.size(0)
     num_relations = int(edge_type.max().item()) + 1 if edge_type.numel() > 0 else 1
@@ -110,6 +127,14 @@ def load_dgraphfin(
     val_mask = val_mask & labeled
     test_mask = test_mask & labeled
 
+    x = preprocess_features(
+        x=x,
+        train_mask=train_mask,
+        feature_scaling=feature_scaling,
+        missing_indicators=missing_indicators,
+        missing_sentinel=-1.0,
+    )
+
     return GraphData(
         x=x,
         y=y_mapped,
@@ -131,6 +156,10 @@ def _from_pyg(
     num_time_bins: int,
     train_ratio: float,
     val_ratio: float,
+    feature_scaling: str = "none",
+    missing_indicators: bool = False,
+    time_binning: str = "uniform",
+    add_reverse_edges: bool = False,
 ) -> GraphData:
     """Convert a PyG Data object to our GraphData schema."""
     x = pyg_data.x
@@ -140,7 +169,10 @@ def _from_pyg(
     edge_type = getattr(pyg_data, "edge_type", torch.zeros(edge_index.size(1), dtype=torch.long))
     raw_time = getattr(pyg_data, "edge_timestamp", getattr(pyg_data, "edge_time", torch.zeros(edge_index.size(1), dtype=torch.long)))
 
-    edge_time = _bin_timestamps(raw_time, num_time_bins)
+    if add_reverse_edges:
+        edge_index, edge_type, raw_time = _add_reverse_edges(edge_index, edge_type, raw_time)
+
+    edge_time = _bin_timestamps(raw_time, num_time_bins, mode=time_binning)
     num_nodes = x.size(0)
     num_relations = int(edge_type.max().item()) + 1 if edge_type.numel() > 0 else 1
 
@@ -162,6 +194,14 @@ def _from_pyg(
     train_mask = train_mask & labeled
     val_mask = val_mask & labeled
     test_mask = test_mask & labeled
+
+    x = preprocess_features(
+        x=x,
+        train_mask=train_mask,
+        feature_scaling=feature_scaling,
+        missing_indicators=missing_indicators,
+        missing_sentinel=-1.0,
+    )
 
     return GraphData(
         x=x,
@@ -193,17 +233,53 @@ def _to_bool_mask(arr: np.ndarray, num_nodes: int) -> torch.Tensor:
     return mask
 
 
-def _bin_timestamps(raw_time: torch.Tensor, num_bins: int) -> torch.Tensor:
+def _bin_timestamps(raw_time: torch.Tensor, num_bins: int, mode: str = "uniform") -> torch.Tensor:
     """Discretize continuous timestamps into integer buckets."""
     if raw_time.numel() == 0:
         return raw_time
-    t_min = raw_time.min()
-    t_max = raw_time.max()
-    if t_min == t_max:
+    if mode not in {"uniform", "quantile"}:
+        raise ValueError(
+            f"Unsupported time_binning mode '{mode}'. Use 'uniform' or 'quantile'."
+        )
+
+    if mode == "uniform":
+        t_min = raw_time.min()
+        t_max = raw_time.max()
+        if t_min == t_max:
+            return torch.zeros_like(raw_time)
+        normalized = (raw_time - t_min).float() / (t_max - t_min).float()
+        return (normalized * (num_bins - 1)).long().clamp(0, num_bins - 1)
+
+    # Quantile binning (equal-frequency bins)
+    values = raw_time.detach().cpu().numpy().astype(np.float64)
+    if np.all(values == values[0]):
         return torch.zeros_like(raw_time)
-    normalized = (raw_time - t_min).float() / (t_max - t_min).float()
-    binned = (normalized * (num_bins - 1)).long().clamp(0, num_bins - 1)
-    return binned
+    quantiles = np.linspace(0.0, 1.0, num_bins + 1)
+    edges = np.quantile(values, quantiles)
+    # searchsorted over interior edges gives [0, num_bins-1]
+    bins = np.searchsorted(edges[1:-1], values, side="right")
+    binned = torch.tensor(bins, dtype=torch.long, device=raw_time.device)
+    return binned.clamp(0, num_bins - 1)
+
+
+def _add_reverse_edges(
+    edge_index: torch.Tensor,
+    edge_type: torch.Tensor,
+    edge_time: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Add reverse edges with distinct relation IDs."""
+    if edge_index.numel() == 0:
+        return edge_index, edge_type, edge_time
+
+    num_relations = int(edge_type.max().item()) + 1 if edge_type.numel() > 0 else 1
+    rev_edge_index = torch.stack([edge_index[1], edge_index[0]], dim=0)
+    rev_edge_type = edge_type + num_relations
+    rev_edge_time = edge_time.clone()
+
+    edge_index_aug = torch.cat([edge_index, rev_edge_index], dim=1)
+    edge_type_aug = torch.cat([edge_type, rev_edge_type], dim=0)
+    edge_time_aug = torch.cat([edge_time, rev_edge_time], dim=0)
+    return edge_index_aug, edge_type_aug, edge_time_aug
 
 
 def _temporal_split_masks(

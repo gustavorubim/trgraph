@@ -30,6 +30,8 @@ def load_data(cfg: dict):
             train_range=tuple(splits.get("train_range", [1, 34])),
             val_range=tuple(splits.get("val_range", [35, 41])),
             test_range=tuple(splits.get("test_range", [42, 49])),
+            feature_scaling=ds.get("feature_scaling", "none"),
+            missing_indicators=ds.get("missing_indicators", False),
         )
     elif name == "elliptic_addr":
         split_type = str(splits.get("type", "random_stratified")).lower()
@@ -38,6 +40,8 @@ def load_data(cfg: dict):
             train_ratio=splits.get("train_ratio", 0.7),
             val_ratio=splits.get("val_ratio", 0.15),
             stratified=("stratified" in split_type),
+            feature_scaling=ds.get("feature_scaling", "none"),
+            missing_indicators=ds.get("missing_indicators", False),
         )
     elif name == "dgraphfin":
         split_type = str(splits.get("type", "")).lower()
@@ -50,6 +54,10 @@ def load_data(cfg: dict):
             num_time_bins=ds.get("num_time_bins", 100),
             train_ratio=splits.get("train_ratio", 0.7),
             val_ratio=splits.get("val_ratio", 0.15),
+            feature_scaling=ds.get("feature_scaling", "none"),
+            missing_indicators=ds.get("missing_indicators", False),
+            time_binning=ds.get("time_binning", "uniform"),
+            add_reverse_edges=ds.get("add_reverse_edges", False),
         )
     else:
         raise ValueError(f"Unknown dataset: {name}")
@@ -104,6 +112,8 @@ def main():
         num_neighbors = abl.get("num_neighbors", tc.get("num_neighbors", [15, 10]))
         loss_type = abl.get("loss_type", tc.get("loss_type", "weighted_ce"))
         aggr = abl.get("aggr", mc.get("aggr", "mean"))
+        time_encoding = abl.get("time_encoding", mc.get("time_encoding", "absolute"))
+        attn_heads = abl.get("attn_heads", mc.get("attn_heads", 4))
 
         model = TRGNN(
             in_dim=data.x.size(1),
@@ -116,6 +126,8 @@ def main():
             num_layers=num_layers,
             dropout=mc["dropout"],
             aggr=aggr,
+            time_encoding=time_encoding,
+            attn_heads=attn_heads,
             use_relation=abl.get("use_relation", True),
             use_time=abl.get("use_time", True),
         )
@@ -131,6 +143,12 @@ def main():
             batch_size=tc["batch_size"],
             num_neighbors=num_neighbors,
             loss_type=loss_type,
+            focal_alpha=tc.get("focal_alpha", 0.25),
+            focal_gamma=tc.get("focal_gamma", 2.0),
+            class_balance_beta=tc.get("class_balance_beta", 0.9999),
+            sampler_type=tc.get("sampler_type", "standard"),
+            sampler_pos_fraction=tc.get("sampler_pos_fraction", 0.5),
+            eval_mode=tc.get("eval_mode", "transductive"),
             results_dir=cfg.get("results_dir", "results"),
             run_name=run_name,
         )

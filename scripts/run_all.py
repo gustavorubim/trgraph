@@ -96,6 +96,8 @@ def load_data(cfg: dict):
             train_range=tuple(splits.get("train_range", [1, 34])),
             val_range=tuple(splits.get("val_range", [35, 41])),
             test_range=tuple(splits.get("test_range", [42, 49])),
+            feature_scaling=ds.get("feature_scaling", "none"),
+            missing_indicators=ds.get("missing_indicators", False),
         )
     elif name == "elliptic_addr":
         split_type = str(splits.get("type", "random_stratified")).lower()
@@ -104,6 +106,8 @@ def load_data(cfg: dict):
             train_ratio=splits.get("train_ratio", 0.7),
             val_ratio=splits.get("val_ratio", 0.15),
             stratified=("stratified" in split_type),
+            feature_scaling=ds.get("feature_scaling", "none"),
+            missing_indicators=ds.get("missing_indicators", False),
         )
     elif name == "dgraphfin":
         split_type = str(splits.get("type", "")).lower()
@@ -116,6 +120,10 @@ def load_data(cfg: dict):
             num_time_bins=ds.get("num_time_bins", 100),
             train_ratio=splits.get("train_ratio", 0.7),
             val_ratio=splits.get("val_ratio", 0.15),
+            feature_scaling=ds.get("feature_scaling", "none"),
+            missing_indicators=ds.get("missing_indicators", False),
+            time_binning=ds.get("time_binning", "uniform"),
+            add_reverse_edges=ds.get("add_reverse_edges", False),
         )
     else:
         raise ValueError(f"Unknown dataset: {name}")
@@ -137,10 +145,12 @@ def build_baselines(in_dim: int, num_relations: int, cfg: dict) -> dict:
 def build_trgnn(
     data,
     cfg: dict,
-    use_relation: bool = True,
-    use_time: bool = True,
-    num_layers: int | None = None,
-    aggr: str | None = None,
+        use_relation: bool = True,
+        use_time: bool = True,
+        num_layers: int | None = None,
+        aggr: str | None = None,
+        time_encoding: str | None = None,
+        attn_heads: int | None = None,
 ) -> TRGNN:
     mc = cfg["model"]
     return TRGNN(
@@ -154,6 +164,8 @@ def build_trgnn(
         num_layers=num_layers or mc["num_layers"],
         dropout=mc["dropout"],
         aggr=aggr or mc.get("aggr", "mean"),
+        time_encoding=time_encoding or mc.get("time_encoding", "absolute"),
+        attn_heads=attn_heads or mc.get("attn_heads", 4),
         use_relation=use_relation,
         use_time=use_time,
     )
@@ -171,6 +183,12 @@ def make_trainer(model, data, cfg: dict, results_dir: str, run_name: str | None 
         batch_size=tc["batch_size"],
         num_neighbors=tc.get("num_neighbors", [15, 10]),
         loss_type=tc.get("loss_type", "weighted_ce"),
+        focal_alpha=tc.get("focal_alpha", 0.25),
+        focal_gamma=tc.get("focal_gamma", 2.0),
+        class_balance_beta=tc.get("class_balance_beta", 0.9999),
+        sampler_type=tc.get("sampler_type", "standard"),
+        sampler_pos_fraction=tc.get("sampler_pos_fraction", 0.5),
+        eval_mode=tc.get("eval_mode", "transductive"),
         results_dir=results_dir,
         run_name=run_name,
     )
@@ -258,6 +276,8 @@ def run_ablations(config_path: str, seed: int):
         num_neighbors = abl.get("num_neighbors", tc.get("num_neighbors", [15, 10]))
         loss_type = abl.get("loss_type", tc.get("loss_type", "weighted_ce"))
         aggr = abl.get("aggr", cfg["model"].get("aggr", "mean"))
+        time_encoding = abl.get("time_encoding", cfg["model"].get("time_encoding", "absolute"))
+        attn_heads = abl.get("attn_heads", cfg["model"].get("attn_heads", 4))
 
         model = build_trgnn(
             data, cfg,
@@ -265,6 +285,8 @@ def run_ablations(config_path: str, seed: int):
             use_time=abl.get("use_time", True),
             num_layers=num_layers,
             aggr=aggr,
+            time_encoding=time_encoding,
+            attn_heads=attn_heads,
         )
         run_name = f"{config_name}/ablation_{abl_name}_seed{seed}"
         trainer = Trainer(
@@ -277,6 +299,12 @@ def run_ablations(config_path: str, seed: int):
             batch_size=tc["batch_size"],
             num_neighbors=num_neighbors,
             loss_type=loss_type,
+            focal_alpha=tc.get("focal_alpha", 0.25),
+            focal_gamma=tc.get("focal_gamma", 2.0),
+            class_balance_beta=tc.get("class_balance_beta", 0.9999),
+            sampler_type=tc.get("sampler_type", "standard"),
+            sampler_pos_fraction=tc.get("sampler_pos_fraction", 0.5),
+            eval_mode=tc.get("eval_mode", "transductive"),
             results_dir=results_dir,
             run_name=run_name,
         )

@@ -3,6 +3,10 @@ dataset:
   data_dir: data/dgraphfin
   temporal_split: false
   num_time_bins: 100
+  time_binning: uniform
+  feature_scaling: none
+  missing_indicators: false
+  add_reverse_edges: false
 
 model:
   hidden_dim: 128
@@ -10,6 +14,9 @@ model:
   dropout: 0.3
   rel_dim: 32
   time_dim: 32
+  aggr: mean
+  time_encoding: absolute
+  attn_heads: 4
 
 training:
   lr: 0.001
@@ -19,6 +26,12 @@ training:
   batch_size: 1024
   num_neighbors: [15, 10]
   loss_type: weighted_ce
+  focal_alpha: 0.25
+  focal_gamma: 2.0
+  class_balance_beta: 0.9999
+  sampler_type: standard
+  sampler_pos_fraction: 0.5
+  eval_mode: transductive
 
 splits:
   type: official

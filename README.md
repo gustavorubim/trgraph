@@ -311,7 +311,159 @@ uv run python scripts/run_ablations.py --config configs/elliptic_tx.yaml --seed 
 
 # regenerate plots/tables
 uv run python scripts/plot_results.py --results_dir results/
+
+# one-at-a-time intervention study (DGraphFin official + temporal)
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage all
+uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml
 ```
+
+By default, study-specific plots are written to:
+- `results/studies/dgraphfin_oat/plots`
+
+You can override the plot output folder:
+
+```bash
+uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml --plot-dir results/studies/dgraphfin_oat/plots
+```
+
+## OAT Study (DGraphFin)
+
+This repository includes a reproducible one-at-a-time (OAT) study framework for TR-GNN improvements on:
+- `configs/dgraphfin.yaml` (official split)
+- `configs/dgraphfin_temporal.yaml` (temporal split)
+
+Study manifest:
+- `configs/studies/dgraphfin_oat.yaml`
+
+Detailed design document:
+- `docs/studies.md`
+
+### Study Summary
+
+The OAT study runs in four stages:
+1. `baseline`: run baseline configs for screen and confirm seeds.
+2. `screen`: run each intervention with seed `42` and promote candidates.
+3. `confirm`: run promoted candidates on seeds `42,123,456` and apply keep/drop rules.
+4. `cumulative`: greedily combine kept interventions and accept only incremental gains.
+
+Primary decision metric:
+- `AP` (tie-break: `Recall@100`)
+
+Default decision thresholds (from manifest):
+- screen promotion: `official AP delta >= -0.0005`
+- keep in confirm:
+  - `official mean AP delta >= +0.001`
+  - `official seed wins >= 2/3`
+  - `temporal mean AP delta >= -0.0005`
+- cumulative accept:
+  - `incremental official AP delta >= +0.0005`
+  - `incremental temporal AP delta >= -0.0005`
+
+### How To Run The Study
+
+Run complete study (recommended):
+
+```bash
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage all
+uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml
+```
+
+Run stage-by-stage:
+
+```bash
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage baseline
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage screen
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage confirm
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage cumulative
+uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml
+```
+
+Resume behavior:
+- runs are resumable by default (`execution.resume: true` in manifest)
+- to force reruns, use `--no-resume`
+
+```bash
+uv run python scripts/run_study.py --manifest configs/studies/dgraphfin_oat.yaml --stage confirm --no-resume
+```
+
+### Study Outputs
+
+Main artifacts are written under:
+- `results/studies/dgraphfin_oat/`
+
+Key files:
+- `runs.csv`: all executed runs and metrics
+- `decisions.json`: promoted/kept interventions and deltas
+- `cumulative_path.csv`: greedy cumulative acceptance path
+- `plots/*.png`: study-specific plots (screen deltas, confirm deltas, cumulative progression)
+- `artifacts/official/*.json` and `artifacts/temporal/*.json`: per-run result files
+- `docs/studies/dgraphfin_oat_report.md`: generated markdown report
+
+### Adopted Changes (Operationalized Preset)
+
+Study decisions were frozen with:
+
+```bash
+uv run python scripts/summarize_study.py --manifest configs/studies/dgraphfin_oat.yaml
+```
+
+The final cumulative winner from `results/studies/dgraphfin_oat/decisions.json` is:
+- `I09_reverse_edges_relid+I00_sum_aggr`
+
+Promoted config presets:
+- `configs/dgraphfin_promoted.yaml`
+- `configs/dgraphfin_temporal_promoted.yaml`
+
+Adopted changes in promoted presets:
+- `dataset.add_reverse_edges: true`
+- `model.aggr: sum`
+
+Observed confirm-stage lift from study runs (`results/studies/dgraphfin_oat/runs.csv`):
+- official AP: `0.0388 -> 0.0556` (`+0.0169`)
+- temporal AP: `0.0292 -> 0.0442` (`+0.0151`)
+
+Validation in the standard pipeline (completed):
+
+```bash
+uv run python scripts/run_all.py --configs configs/dgraphfin_promoted.yaml configs/dgraphfin_temporal_promoted.yaml --seeds 42 123 456 --skip-download
+```
+
+External 3-seed results (`results_initial/*` vs `results/dgraphfin*_promoted/*`):
+- TR-GNN official AP: `0.0390 -> 0.0561` (`+0.0171`)
+- TR-GNN temporal AP: `0.0293 -> 0.0440` (`+0.0147`)
+- R-GCN official AP: `0.0401 -> 0.0529` (`+0.0128`)
+- R-GCN temporal AP: `0.0308 -> 0.0436` (`+0.0128`)
+- GraphSAGE official AP: `0.0379 -> 0.0427` (`+0.0048`)
+- GraphSAGE temporal AP: `0.0312 -> 0.0345` (`+0.0033`)
+
+Interpretation:
+- promoted changes improve graph models (GraphSAGE/R-GCN/TR-GNN) and leave MLP/DeepMLP unchanged
+- highest-leverage change was `I09_reverse_edges_relid`
+- `I00_sum_aggr` added incremental gain after `I09`
+- `I05_relative_time_encoding` and `I08_attn_trgnn_layer` helped independently but were not additive in the cumulative path
+
+Repro commands outside study runner:
+
+```bash
+uv run python scripts/run_trgnn.py --config configs/dgraphfin_promoted.yaml --seeds 42 123 456
+uv run python scripts/run_trgnn.py --config configs/dgraphfin_temporal_promoted.yaml --seeds 42 123 456
+```
+
+Optional pipeline-style run on promoted configs only:
+
+```bash
+uv run python scripts/run_all.py \
+  --configs configs/dgraphfin_promoted.yaml configs/dgraphfin_temporal_promoted.yaml \
+  --seeds 42 123 456 \
+  --skip-download
+```
+
+To preserve prior outputs for comparison, keep a snapshot in:
+- `results_initial/`
+
+Detailed write-up and tables:
+- `docs/final_report.md`
+- `docs/studies/dgraphfin_oat_report.md`
 
 ## Ablations (TR-GNN)
 

@@ -1,0 +1,70 @@
+{
+  "study_name": "dgraphfin_oat",
+  "promoted_interventions": [
+    "I00_sum_aggr",
+    "I04_feature_scale_missing",
+    "I05_relative_time_encoding",
+    "I08_attn_trgnn_layer",
+    "I09_reverse_edges_relid"
+  ],
+  "confirm_decisions": {
+    "I00_sum_aggr": {
+      "keep": true,
+      "official_ap_delta": 0.0027499668347658324,
+      "temporal_ap_delta": 0.0012267977486046557,
+      "official_recall100_delta": -0.00028661507595299524,
+      "official_seed_wins": 3,
+      "official_mean_ap": 0.0415161394623502,
+      "temporal_mean_ap": 0.03041522708566601
+    },
+    "I04_feature_scale_missing": {
+      "keep": false,
+      "official_ap_delta": 0.0005755968316302415,
+      "temporal_ap_delta": 0.00040824073334197464,
+      "official_recall100_delta": 0.0005732301519059896,
+      "official_seed_wins": 3,
+      "official_mean_ap": 0.03934176945921461,
+      "temporal_mean_ap": 0.029596670070403328
+    },
+    "I05_relative_time_encoding": {
+      "keep": true,
+      "official_ap_delta": 0.0059663294911498355,
+      "temporal_ap_delta": 0.003906446663629076,
+      "official_recall100_delta": 0.00114646030381198,
+      "official_seed_wins": 3,
+      "official_mean_ap": 0.0447325021187342,
+      "temporal_mean_ap": 0.03309487600069043
+    },
+    "I08_attn_trgnn_layer": {
+      "keep": true,
+      "official_ap_delta": 0.0013565552287206628,
+      "temporal_ap_delta": 4.952673245012598e-05,
+      "official_recall100_delta": -0.00014330753797649805,
+      "official_seed_wins": 3,
+      "official_mean_ap": 0.04012272785630503,
+      "temporal_mean_ap": 0.02923795606951148
+    },
+    "I09_reverse_edges_relid": {
+      "keep": true,
+      "official_ap_delta": 0.014362492432199267,
+      "temporal_ap_delta": 0.014315068022209478,
+      "official_recall100_delta": 0.00028661507595299524,
+      "official_seed_wins": 3,
+      "official_mean_ap": 0.053128665059783635,
+      "temporal_mean_ap": 0.04350349735927083
+    }
+  },
+  "kept_interventions": [
+    "I00_sum_aggr",
+    "I05_relative_time_encoding",
+    "I08_attn_trgnn_layer",
+    "I09_reverse_edges_relid"
+  ],
+  "ranked_kept_interventions": [
+    "I09_reverse_edges_relid",
+    "I05_relative_time_encoding",
+    "I00_sum_aggr",
+    "I08_attn_trgnn_layer"
+  ],
+  "final_cumulative_label": "I09_reverse_edges_relid+I00_sum_aggr"
+}

@@ -1,0 +1,42 @@
+dataset:
+  name: dgraphfin
+  data_dir: data/dgraphfin
+  temporal_split: true
+  num_time_bins: 100
+  time_binning: uniform
+  feature_scaling: none
+  missing_indicators: false
+  add_reverse_edges: true
+
+model:
+  hidden_dim: 128
+  num_layers: 2
+  dropout: 0.3
+  rel_dim: 32
+  time_dim: 32
+  aggr: sum
+  time_encoding: absolute
+  attn_heads: 4
+
+training:
+  lr: 0.001
+  weight_decay: 0.0001
+  epochs: 200
+  patience: 20
+  batch_size: 1024
+  num_neighbors: [15, 10]
+  loss_type: weighted_ce
+  focal_alpha: 0.25
+  focal_gamma: 2.0
+  class_balance_beta: 0.9999
+  sampler_type: standard
+  sampler_pos_fraction: 0.5
+  eval_mode: transductive
+
+splits:
+  type: temporal
+  train_ratio: 0.7
+  val_ratio: 0.15
+
+seed: 42
+results_dir: results/dgraphfin_temporal_promoted

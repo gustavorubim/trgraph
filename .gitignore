@@ -3,6 +3,7 @@ data/
 
 # Results and checkpoints
 results/**/*.npz
+results_initial/**/*.npz
 *.pt
 *.pth
 *.ckpt
