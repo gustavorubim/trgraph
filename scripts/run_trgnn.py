@@ -12,8 +12,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.datasets import load_dgraphfin, load_elliptic_addr, load_elliptic_tx
-from src.models import TRGNN
 from src.training.trainer import Trainer
+from src.utils.device import resolve_device
 from src.utils.seed import set_seed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -69,7 +69,15 @@ def main():
     parser.add_argument("--seeds", type=int, nargs="+", default=[42], help="Random seeds")
     parser.add_argument("--use_relation", type=int, default=1, help="Use relation encoding (0/1)")
     parser.add_argument("--use_time", type=int, default=1, help="Use time encoding (0/1)")
+    parser.add_argument(
+        "--device",
+        type=str,
+        default="auto",
+        choices=["auto", "cuda", "mps", "cpu"],
+        help="Device target (default: auto)",
+    )
     args = parser.parse_args()
+    device = resolve_device(args.device)
 
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
@@ -82,6 +90,7 @@ def main():
         logger.info(f"Dataset loaded:\n{data.summary()}")
 
         mc = cfg["model"]
+        from src.models import TRGNN
         model = TRGNN(
             in_dim=data.x.size(1),
             hidden_dim=mc["hidden_dim"],
@@ -123,6 +132,7 @@ def main():
             sampler_type=tc.get("sampler_type", "standard"),
             sampler_pos_fraction=tc.get("sampler_pos_fraction", 0.5),
             eval_mode=tc.get("eval_mode", "transductive"),
+            device=device,
             results_dir=cfg.get("results_dir", "results"),
             run_name=run_name,
         )

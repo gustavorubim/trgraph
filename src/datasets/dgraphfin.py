@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from .common import GraphData, preprocess_features
+from src.utils.device import scatter_reduce_amax_1d_
 
 
 def load_dgraphfin(
@@ -303,8 +304,8 @@ def _temporal_split_masks(
     # Compute latest edge time per node
     node_latest = torch.full((num_nodes,), t_min, dtype=edge_time.dtype)
     src, dst = edge_index[0], edge_index[1]
-    node_latest.scatter_reduce_(0, src, edge_time, reduce="amax", include_self=True)
-    node_latest.scatter_reduce_(0, dst, edge_time, reduce="amax", include_self=True)
+    scatter_reduce_amax_1d_(node_latest, src, edge_time)
+    scatter_reduce_amax_1d_(node_latest, dst, edge_time)
 
     train_mask = node_latest <= t_train_end
     val_mask = (node_latest > t_train_end) & (node_latest <= t_val_end)

@@ -12,8 +12,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.datasets import load_dgraphfin, load_elliptic_addr, load_elliptic_tx
-from src.models import TRGNN
 from src.training.trainer import Trainer
+from src.utils.device import resolve_device
 from src.utils.seed import set_seed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -86,7 +86,15 @@ def main():
     parser.add_argument("--config", type=str, required=True, help="Path to YAML config")
     parser.add_argument("--ablations", type=str, nargs="+", default=list(ABLATION_CONFIGS.keys()))
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--device",
+        type=str,
+        default="auto",
+        choices=["auto", "cuda", "mps", "cpu"],
+        help="Device target (default: auto)",
+    )
     args = parser.parse_args()
+    device = resolve_device(args.device)
 
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
@@ -115,6 +123,7 @@ def main():
         time_encoding = abl.get("time_encoding", mc.get("time_encoding", "absolute"))
         attn_heads = abl.get("attn_heads", mc.get("attn_heads", 4))
 
+        from src.models import TRGNN
         model = TRGNN(
             in_dim=data.x.size(1),
             hidden_dim=mc["hidden_dim"],
@@ -149,6 +158,7 @@ def main():
             sampler_type=tc.get("sampler_type", "standard"),
             sampler_pos_fraction=tc.get("sampler_pos_fraction", 0.5),
             eval_mode=tc.get("eval_mode", "transductive"),
+            device=device,
             results_dir=cfg.get("results_dir", "results"),
             run_name=run_name,
         )
