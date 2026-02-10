@@ -39,19 +39,3 @@ dev = [
 ]
 
 [tool.uv]
-
-[[tool.uv.index]]
-name = "pytorch-cu129"
-url = "https://download.pytorch.org/whl/cu129"
-
-[[tool.uv.index]]
-name = "pyg"
-url = "https://data.pyg.org/whl/torch-2.8.0+cu129.html"
-explicit = true
-
-[tool.uv.sources]
-torch = { index = "pytorch-cu129" }
-pyg-lib = { index = "pyg" }
-torch-scatter = { index = "pyg" }
-torch-sparse = { index = "pyg" }
-torch-cluster = { index = "pyg" }

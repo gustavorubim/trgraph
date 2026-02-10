@@ -48,7 +48,83 @@ This work proceeded in three phases. First, a baseline infrastructure and five-m
 | Fraud rate on labeled nodes | 9.8% | 7.8% | 1.3% | 1.3% |
 | Split strategy | Temporal | Random stratified | Official masks | Temporal split |
 
-### 2.2 Shared Training Protocol
+### 2.2 Network Shape and Topology Diagnostics
+
+Beyond metadata counts, we computed graph-structure diagnostics to characterize connectivity, degree concentration, and potential message-passing bottlenecks before model comparison. Metrics were generated with `scripts/network_analyses.py` and saved under `network_analyises/`.
+
+Methodological notes:
+- Graphs are treated as directed for density (`m / (n(n-1))`), but connectivity components are measured on the undirected projection when exact computation is feasible.
+- Degree statistics use total degree (`in-degree + out-degree`).
+- Degree inequality is measured with the Gini coefficient.
+- Heavy-tail behavior is summarized by a log-log CCDF tail fit (slope and `R^2`).
+- Exact connected-component computation was run for Elliptic++ TX; for larger graphs, component metrics were skipped for tractability.
+- For Elliptic++ Address, repeated wallet identifiers in `wallets_features.csv` were deduplicated to unique wallet IDs for topology-only analysis; this changes node count versus Table 1.
+
+**Table 1A. Structural topology diagnostics (from `network_analyises/*/metrics.json`).**
+
+| Metric | Elliptic++ TX | Elliptic++ Addr* | DGraphFin |
+|---|---:|---:|---:|
+| Nodes used in topology analysis | 203,769 | 822,942 | 3,700,550 |
+| Edges | 234,355 | 2,868,964 | 4,300,999 |
+| Edge/node ratio | 1.15 | 3.49 | 1.16 |
+| Directed density | 5.64e-06 | 4.24e-06 | 3.14e-07 |
+| Average degree | 2.30 | 6.97 | 2.32 |
+| Median degree | 2 | 2 | 2 |
+| P99 degree | 13 | 74 | 8 |
+| Max degree | 473 | 37,841 | 882 |
+| Degree Gini | 0.355 | 0.719 | 0.339 |
+| Tail slope (CCDF fit) | -2.16 | -1.03 | -3.22 |
+| Tail-fit `R^2` | 0.874 | 0.974 | 0.925 |
+| # connected components (exact) | 49 | — | — |
+| Giant component fraction (exact) | 0.0387 | — | — |
+| Fraud rate on known labels (analysis set) | 9.76% | 5.38% | 1.27% |
+
+\*Elliptic++ Address topology diagnostics use deduplicated unique wallet IDs.
+
+To make the structural differences easier to inspect quickly, we include report-ready visual diagnostics generated from the same analysis run.
+
+| Elliptic++ TX | Elliptic++ Addr | DGraphFin |
+|---|---|---|
+| ![Elliptic++ TX topology overview.](figures/network_elliptic_tx_overview_card.png) | ![Elliptic++ Addr topology overview.](figures/network_elliptic_addr_overview_card.png) | ![DGraphFin topology overview.](figures/network_dgraphfin_overview_card.png) |
+
+**Figure NS1.** Topology overview cards across datasets. These summarize node/edge scale, density, degree inequality, tail behavior, and fraud prevalence in one compact visual per dataset.
+
+| Elliptic++ TX | Elliptic++ Addr | DGraphFin |
+|---|---|---|
+| ![Elliptic++ TX degree profile.](figures/network_elliptic_tx_degree_profile.png) | ![Elliptic++ Addr degree profile.](figures/network_elliptic_addr_degree_profile.png) | ![DGraphFin degree profile.](figures/network_dgraphfin_degree_profile.png) |
+
+**Figure NS2.** Degree-profile comparisons (histograms and CCDFs). The Address view exhibits the heaviest tail and strongest hub concentration, while DGraphFin is large but mostly low-degree with a steeper tail decay.
+
+| Elliptic++ TX | Elliptic++ Addr | DGraphFin |
+|---|---|---|
+| ![Elliptic++ TX sampled network snapshot.](figures/network_elliptic_tx_network_snapshot.png) | ![Elliptic++ Addr sampled network snapshot.](figures/network_elliptic_addr_network_snapshot.png) | ![DGraphFin sampled network snapshot.](figures/network_dgraphfin_network_snapshot.png) |
+
+**Figure NS3.** Sampled network snapshots. TX appears fragmented into small islands, Address shows dense hub-centered neighborhoods, and DGraphFin shows broad sparse connectivity with weaker local branching.
+
+![Elliptic++ TX connected-component profile.](figures/network_elliptic_tx_component_sizes.png)
+
+**Figure NS4.** Elliptic++ TX component-size distribution. This visual supports the measured low giant-component fraction (`3.87%`) and explains why long-range propagation across the full graph is limited.
+
+Interpretation by dataset:
+
+**Elliptic++ TX.**  
+The transaction graph is sparse (density `5.64e-06`) with low median degree (2) and modest inequality (Gini `0.355`), but it is also fragmented into 49 connected components with a very small giant component fraction (`3.87%`). This fragmentation is consistent with the temporal-batch nature of the dataset and implies that global diffusion across the full graph is limited. In practical terms, models gain from local structure and temporal ordering, but cannot rely on a single giant connected substrate.
+
+**Elliptic++ Address.**  
+The address graph is structurally different: much higher connectivity pressure (edge/node `3.49`, avg degree `6.97`) and extremely high concentration (Gini `0.719`, max degree `37,841`, heavy tail slope `-1.03`). This is a hub-dominated regime where a small subset of wallets acts as structural attractors. That profile helps explain why graph models still outperform feature-only baselines, but also why training can be sensitive to sampling/aggregation choices: neighborhoods are highly imbalanced and can be dominated by super-hubs.
+
+**DGraphFin.**  
+DGraphFin is the sparsest in density (`3.14e-07`) despite being the largest by far, with low local branching (median degree `2`, P99 degree `8`) and a steeper tail (`-3.22`) than Elliptic++ Address. This indicates weaker hub dominance and more uniformly low-degree neighborhoods. Combined with extreme class imbalance (~`1.27%` fraud among known labels), this creates a regime where weak local fraud signal propagation is a central challenge. This is consistent with the low AP baseline floor and with the observed gains from topology-level interventions (for example reverse edges + sum aggregation in the OAT phase).
+
+Cross-dataset implications for model design:
+- Graph message passing is essential, but the *reason* differs by dataset: temporal-fragmented local structure in TX, hub-mediated structure in Address, and sparse weak-signal structure in DGraphFin.
+- A single sampler/fanout strategy is unlikely to be optimal across all datasets because degree distributions differ materially (especially Address vs DGraphFin).
+- For DGraphFin, improvements are more likely from connectivity engineering and signal routing than from loss-only adjustments, matching the intervention outcomes in Section 4.
+- For Elliptic++ TX, temporal-aware modeling remains justified because structural fragmentation limits purely static neighborhood context.
+
+This topology section is intended to ground the model-evolution narrative: the architecture and intervention choices in Sections 3-4 are motivated not only by benchmark performance but also by measurable graph-shape constraints.
+
+### 2.3 Shared Training Protocol
 
 - Seeds: 42, 123, 456 (except screen-stage studies where noted).
 - Primary metric: AP.
@@ -59,7 +135,7 @@ This work proceeded in three phases. First, a baseline infrastructure and five-m
 
 This setup ensures metric comparability across Sections 4.1 to 4.4.
 
-### 2.3 Related Work
+### 2.4 Related Work
 
 **Graph anomaly detection on financial data.** Weber et al. [1] introduced Elliptic for Bitcoin AML; Bellei et al. [2] extended it to Elliptic++ with address-level views. Huang et al. [3] proposed DGraphFin with 3.7M nodes across 11 edge types, establishing benchmarks where TGAT achieved the best AP of 0.044 and AUC of 0.792 on a random 70/15/15 split with undirected edges. Our work uses the official split with directed edges, making direct AP comparison approximate but directionally informative.
 

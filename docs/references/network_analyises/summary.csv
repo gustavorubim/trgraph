@@ -1,0 +1,2 @@
+dataset,nodes,edges,density_directed,avg_degree,degree_gini,components_method,num_components,giant_component_fraction
+elliptic_tx,203769,234355,5.644170528459417e-06,2.3002026804862368,0.35528755028085934,exact,49,0.03867124047328102
