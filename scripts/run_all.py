@@ -22,9 +22,9 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.datasets import load_dgraphfin, load_elliptic_addr, load_elliptic_tx
-from src.models import MLP, DeepMLP, GraphSAGEModel, RGCNModel, TRGNN
 from src.training.trainer import Trainer
-from src.utils.seed import get_device, set_seed
+from src.utils.device import resolve_device
+from src.utils.seed import set_seed
 
 Path("results").mkdir(parents=True, exist_ok=True)
 logging.basicConfig(
@@ -130,6 +130,8 @@ def load_data(cfg: dict):
 
 
 def build_baselines(in_dim: int, num_relations: int, cfg: dict) -> dict:
+    from src.models import MLP, DeepMLP, GraphSAGEModel, RGCNModel
+
     mc = cfg["model"]
     hidden = mc["hidden_dim"]
     layers = mc["num_layers"]
@@ -152,6 +154,8 @@ def build_trgnn(
         time_encoding: str | None = None,
         attn_heads: int | None = None,
 ) -> TRGNN:
+    from src.models import TRGNN
+
     mc = cfg["model"]
     return TRGNN(
         in_dim=data.x.size(1),
@@ -171,7 +175,14 @@ def build_trgnn(
     )
 
 
-def make_trainer(model, data, cfg: dict, results_dir: str, run_name: str | None = None) -> Trainer:
+def make_trainer(
+    model,
+    data,
+    cfg: dict,
+    results_dir: str,
+    run_name: str | None = None,
+    device: str | None = None,
+) -> Trainer:
     tc = cfg["training"]
     return Trainer(
         model=model,
@@ -189,12 +200,13 @@ def make_trainer(model, data, cfg: dict, results_dir: str, run_name: str | None 
         sampler_type=tc.get("sampler_type", "standard"),
         sampler_pos_fraction=tc.get("sampler_pos_fraction", 0.5),
         eval_mode=tc.get("eval_mode", "transductive"),
+        device=device,
         results_dir=results_dir,
         run_name=run_name,
     )
 
 
-def run_baselines(config_path: str, seeds: list[int]):
+def run_baselines(config_path: str, seeds: list[int], device: str):
     """Phase 1: Run MLP, GraphSAGE, R-GCN on one config."""
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
@@ -216,7 +228,7 @@ def run_baselines(config_path: str, seeds: list[int]):
             set_seed(seed)
             run_name = f"{config_name}/{name}_seed{seed}"
             logger.info(f"[{config_name}] Training {name} (seed={seed})")
-            trainer = make_trainer(model, data, cfg, results_dir, run_name=run_name)
+            trainer = make_trainer(model, data, cfg, results_dir, run_name=run_name, device=device)
             results = trainer.train()
             trainer.save_results(results, f"{name}_seed{seed}")
             trainer.save_model(f"{name}_seed{seed}")
@@ -225,7 +237,7 @@ def run_baselines(config_path: str, seeds: list[int]):
             logger.info(f"[{config_name}] {name} test: {results['test_metrics']}")
 
 
-def run_trgnn(config_path: str, seeds: list[int]):
+def run_trgnn(config_path: str, seeds: list[int], device: str):
     """Phase 2: Run TR-GNN on one config."""
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
@@ -243,7 +255,7 @@ def run_trgnn(config_path: str, seeds: list[int]):
         model = build_trgnn(data, cfg)
         run_name = f"{config_name}/trgnn_seed{seed}"
         logger.info(f"[{config_name}] Training TR-GNN (seed={seed})")
-        trainer = make_trainer(model, data, cfg, results_dir, run_name=run_name)
+        trainer = make_trainer(model, data, cfg, results_dir, run_name=run_name, device=device)
         results = trainer.train()
         trainer.save_results(results, f"trgnn_seed{seed}")
         trainer.save_model(f"trgnn_seed{seed}")
@@ -252,7 +264,7 @@ def run_trgnn(config_path: str, seeds: list[int]):
         logger.info(f"[{config_name}] TR-GNN test: {results['test_metrics']}")
 
 
-def run_ablations(config_path: str, seed: int):
+def run_ablations(config_path: str, seed: int, device: str):
     """Phase 3: Run TR-GNN ablation variants on one config."""
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
@@ -305,6 +317,7 @@ def run_ablations(config_path: str, seed: int):
             sampler_type=tc.get("sampler_type", "standard"),
             sampler_pos_fraction=tc.get("sampler_pos_fraction", 0.5),
             eval_mode=tc.get("eval_mode", "transductive"),
+            device=device,
             results_dir=results_dir,
             run_name=run_name,
         )
@@ -398,12 +411,19 @@ Examples:
     parser.add_argument("--skip-trgnn", action="store_true")
     parser.add_argument("--skip-ablations", action="store_true")
     parser.add_argument("--skip-plots", action="store_true")
+    parser.add_argument(
+        "--device",
+        type=str,
+        default="auto",
+        choices=["auto", "cuda", "mps", "cpu"],
+        help="Device target for all training phases (default: auto)",
+    )
     args = parser.parse_args()
 
     configs = args.configs or ALL_CONFIGS
     Path("results").mkdir(exist_ok=True)
 
-    device = get_device()
+    device = resolve_device(args.device)
     logger.info(f"Device: {device}")
     logger.info(f"Configs: {configs}")
     logger.info(f"Seeds: {args.seeds}")
@@ -424,7 +444,7 @@ Examples:
                 logger.warning(f"Config not found: {config_path}, skipping")
                 continue
             try:
-                run_baselines(config_path, args.seeds)
+                run_baselines(config_path, args.seeds, str(device))
             except Exception:
                 logger.exception(f"Failed baselines for {config_path}")
 
@@ -435,7 +455,7 @@ Examples:
                 logger.warning(f"Config not found: {config_path}, skipping")
                 continue
             try:
-                run_trgnn(config_path, args.seeds)
+                run_trgnn(config_path, args.seeds, str(device))
             except Exception:
                 logger.exception(f"Failed TR-GNN for {config_path}")
 
@@ -447,7 +467,7 @@ Examples:
                 logger.warning(f"Config not found: {config_path}, skipping")
                 continue
             try:
-                run_ablations(config_path, args.ablation_seed)
+                run_ablations(config_path, args.ablation_seed, str(device))
             except Exception:
                 logger.exception(f"Failed ablations for {config_path}")
 

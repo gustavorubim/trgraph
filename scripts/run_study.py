@@ -19,6 +19,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.datasets import load_dgraphfin, load_elliptic_addr, load_elliptic_tx
+from src.utils.device import resolve_device
 from src.utils.seed import set_seed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -207,7 +208,14 @@ def build_trgnn_from_cfg(cfg: dict[str, Any], data):
     )
 
 
-def build_trainer_from_cfg(cfg: dict[str, Any], model, data, results_dir: Path, run_name: str):
+def build_trainer_from_cfg(
+    cfg: dict[str, Any],
+    model,
+    data,
+    results_dir: Path,
+    run_name: str,
+    device: str,
+):
     from src.training.trainer import Trainer
 
     tc = cfg.get("training", {})
@@ -227,6 +235,7 @@ def build_trainer_from_cfg(cfg: dict[str, Any], model, data, results_dir: Path, 
         sampler_type=tc.get("sampler_type", "standard"),
         sampler_pos_fraction=tc.get("sampler_pos_fraction", 0.5),
         eval_mode=tc.get("eval_mode", "transductive"),
+        device=device,
         results_dir=results_dir,
         run_name=run_name,
     )
@@ -455,6 +464,7 @@ def run_one(
     cumulative_label: str,
     seed: int,
     resume: bool,
+    device: str,
 ) -> None:
     rows = load_runs(runs_csv)
     if resume and run_exists(rows, stage, mode, intervention_id, cumulative_label, config_key, seed):
@@ -497,7 +507,14 @@ def run_one(
         set_seed(seed)
         data = load_data_from_cfg(cfg_variant)
         model = build_trgnn_from_cfg(cfg_variant, data)
-        trainer = build_trainer_from_cfg(cfg_variant, model, data, artifacts_dir, run_name=run_id)
+        trainer = build_trainer_from_cfg(
+            cfg_variant,
+            model,
+            data,
+            artifacts_dir,
+            run_name=run_id,
+            device=device,
+        )
         results = trainer.train()
         result_path = trainer.save_results(results, run_id)
         trainer.close()
@@ -525,7 +542,7 @@ def run_one(
         append_run(runs_csv, row)
 
 
-def run_baselines(manifest: dict[str, Any], runs_csv: Path, resume: bool) -> None:
+def run_baselines(manifest: dict[str, Any], runs_csv: Path, resume: bool, device: str) -> None:
     base_cfgs = manifest["base_configs"]
     for stage, seeds in [("screen", manifest["seeds_screen"]), ("confirm", manifest["seeds_confirm"])]:
         for config_key, cfg_path in base_cfgs.items():
@@ -543,6 +560,7 @@ def run_baselines(manifest: dict[str, Any], runs_csv: Path, resume: bool) -> Non
                     cumulative_label="baseline",
                     seed=int(seed),
                     resume=resume,
+                    device=device,
                 )
 
 
@@ -553,6 +571,7 @@ def run_independent_stage(
     intervention_ids: list[str],
     seeds: list[int],
     resume: bool,
+    device: str,
 ) -> None:
     base_cfgs = manifest["base_configs"]
     interventions = manifest["interventions"]
@@ -576,6 +595,7 @@ def run_independent_stage(
                     cumulative_label=intervention_id,
                     seed=int(seed),
                     resume=resume,
+                    device=device,
                 )
 
 
@@ -603,7 +623,7 @@ def _cumulative_mean_for_label(rows: list[dict[str, str]], config_key: str, labe
     )
 
 
-def run_cumulative_stage(manifest: dict[str, Any], runs_csv: Path, resume: bool) -> None:
+def run_cumulative_stage(manifest: dict[str, Any], runs_csv: Path, resume: bool, device: str) -> None:
     rows = load_runs(runs_csv)
     decisions = evaluate_confirm_decisions(manifest, rows)
     kept_ids = rank_kept_interventions(decisions)
@@ -639,6 +659,7 @@ def run_cumulative_stage(manifest: dict[str, Any], runs_csv: Path, resume: bool)
                     cumulative_label=trial_label,
                     seed=seed,
                     resume=resume,
+                    device=device,
                 )
 
         rows = load_runs(runs_csv)
@@ -718,11 +739,19 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Disable resume behavior and rerun entries even if they exist.",
     )
+    parser.add_argument(
+        "--device",
+        type=str,
+        default="auto",
+        choices=["auto", "cuda", "mps", "cpu"],
+        help="Device target (default: auto)",
+    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+    device = str(resolve_device(args.device))
     manifest = load_manifest(args.manifest)
     resume = bool(manifest["execution"].get("resume", True)) and not args.no_resume
     results_root = Path(manifest["execution"]["results_root"])
@@ -730,7 +759,7 @@ def main() -> None:
     runs_csv = results_root / "runs.csv"
 
     if args.stage in {"baseline", "all"}:
-        run_baselines(manifest, runs_csv, resume=resume)
+        run_baselines(manifest, runs_csv, resume=resume, device=device)
 
     if args.stage in {"screen", "all"}:
         run_independent_stage(
@@ -740,6 +769,7 @@ def main() -> None:
             intervention_ids=list(manifest["interventions"].keys()),
             seeds=[int(s) for s in manifest["seeds_screen"]],
             resume=resume,
+            device=device,
         )
 
     if args.stage in {"confirm", "all"}:
@@ -753,10 +783,11 @@ def main() -> None:
             intervention_ids=promoted,
             seeds=[int(s) for s in manifest["seeds_confirm"]],
             resume=resume,
+            device=device,
         )
 
     if args.stage in {"cumulative", "all"}:
-        run_cumulative_stage(manifest, runs_csv, resume=resume)
+        run_cumulative_stage(manifest, runs_csv, resume=resume, device=device)
 
 
 if __name__ == "__main__":

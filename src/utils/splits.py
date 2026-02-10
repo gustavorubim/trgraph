@@ -5,6 +5,7 @@ from __future__ import annotations
 import torch
 
 from src.datasets.common import GraphData
+from src.utils.device import scatter_reduce_amax_1d_
 
 
 def apply_temporal_split_elliptic(
@@ -58,8 +59,8 @@ def apply_temporal_split_dgraphfin(
     num_nodes = data.x.size(0)
     node_latest = torch.full((num_nodes,), t_min, dtype=edge_time.dtype)
     src, dst = data.edge_index[0], data.edge_index[1]
-    node_latest.scatter_reduce_(0, src, edge_time, reduce="amax", include_self=True)
-    node_latest.scatter_reduce_(0, dst, edge_time, reduce="amax", include_self=True)
+    scatter_reduce_amax_1d_(node_latest, src, edge_time)
+    scatter_reduce_amax_1d_(node_latest, dst, edge_time)
 
     labeled = data.y >= 0
     train_mask = labeled & (node_latest <= t_train_end)

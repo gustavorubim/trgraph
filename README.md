@@ -14,15 +14,17 @@ curl -LsSf https://astral.sh/uv/install.sh | sh  # macOS/Linux
 # Create venv and install all dependencies
 uv sync
 
-# Install pyg-lib (required for NeighborLoader sampling in GNN models)
+# Install pyg-lib (required for NeighborLoader sampling in GNN models).
+# The setup script tries a CUDA-matched wheel first (if applicable), then CPU.
+# On macOS, it may warn and continue if no wheel exists for your torch version.
 uv run python scripts/setup.py
 
 # With Jupyter notebook support
 uv sync --extra notebook
 uv run python scripts/setup.py
 
-# Test torch cuda
-python -c "import torch; print('torch',torch.__version__); print('built_with_cuda',torch.version.cuda); print('cuda_available',torch.cuda.is_available()); print('gpu',torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'none')"
+# Test torch device backend (CUDA, MPS, or CPU)
+python -c "import torch; device=('cuda' if torch.cuda.is_available() else 'mps' if hasattr(torch.backends,'mps') and torch.backends.mps.is_available() else 'cpu'); print('torch',torch.__version__); print('built_with_cuda',torch.version.cuda); print('mps_available',hasattr(torch.backends,'mps') and torch.backends.mps.is_available()); print('selected_device',device)"
 ```
 
 ### Platform Support
@@ -34,6 +36,14 @@ Device is auto-detected at runtime.
 | macOS (Apple Silicon) | MPS | Detected automatically |
 | Windows / Linux (NVIDIA) | CUDA | Requires CUDA drivers installed |
 | Any | CPU | Fallback |
+
+You can also force a backend in training scripts:
+
+```bash
+uv run python scripts/run_baselines.py --config configs/elliptic_tx.yaml --device cuda
+uv run python scripts/run_trgnn.py --config configs/elliptic_tx.yaml --device mps
+uv run python scripts/run_all.py --device auto
+```
 
 ## Data
 

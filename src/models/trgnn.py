@@ -10,6 +10,8 @@ import torch.nn.functional as F
 from torch_geometric.nn import MessagePassing
 from torch_geometric.utils import softmax
 
+from src.utils.device import scatter_reduce_amax_1d_
+
 
 class TRGNNConv(MessagePassing):
     """Single TR-GNN convolution layer.
@@ -138,8 +140,8 @@ class TRGNN(nn.Module):
         t_min = edge_time.min()
         node_latest = edge_time.new_full((num_nodes,), t_min)
         src, dst = edge_index[0], edge_index[1]
-        node_latest.scatter_reduce_(0, src, edge_time, reduce="amax", include_self=True)
-        node_latest.scatter_reduce_(0, dst, edge_time, reduce="amax", include_self=True)
+        scatter_reduce_amax_1d_(node_latest, src, edge_time)
+        scatter_reduce_amax_1d_(node_latest, dst, edge_time)
         rel_time = node_latest[dst] - edge_time
         return rel_time.clamp(min=0, max=self.num_time_steps - 1)
 

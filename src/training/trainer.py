@@ -20,7 +20,7 @@ from src.training.losses import (
 )
 from src.training.metrics import MetricResult, compute_metrics, find_best_threshold
 from src.utils.sampling import get_neighbor_loader
-from src.utils.seed import get_device
+from src.utils.device import resolve_device, scatter_reduce_amax_1d_
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ class Trainer:
         results_dir: str | Path = "results",
         run_name: str | None = None,
     ):
-        self.device = torch.device(device) if device else get_device()
+        self.device = resolve_device(device)
         self.model = model.to(self.device)
         self.data = data
         self.lr = lr
@@ -352,8 +352,8 @@ class Trainer:
             t_min = edge_time.min()
             node_latest = torch.full((data_dev.x.size(0),), t_min, dtype=edge_time.dtype, device=self.device)
             src, dst = edge_index[0], edge_index[1]
-            node_latest.scatter_reduce_(0, src, edge_time, reduce="amax", include_self=True)
-            node_latest.scatter_reduce_(0, dst, edge_time, reduce="amax", include_self=True)
+            scatter_reduce_amax_1d_(node_latest, src, edge_time)
+            scatter_reduce_amax_1d_(node_latest, dst, edge_time)
 
         self._node_latest_cache = node_latest.detach().cpu()
         return node_latest

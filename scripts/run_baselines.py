@@ -13,8 +13,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.datasets import load_dgraphfin, load_elliptic_addr, load_elliptic_tx
-from src.models import MLP, DeepMLP, GraphSAGEModel, RGCNModel
 from src.training.trainer import Trainer
+from src.utils.device import resolve_device
 from src.utils.seed import set_seed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -65,6 +65,8 @@ def load_data(cfg: dict):
 
 
 def build_models(in_dim: int, num_relations: int, cfg: dict) -> dict:
+    from src.models import MLP, DeepMLP, GraphSAGEModel, RGCNModel
+
     mc = cfg["model"]
     hidden = mc["hidden_dim"]
     layers = mc["num_layers"]
@@ -82,7 +84,15 @@ def main():
     parser = argparse.ArgumentParser(description="Run baseline models")
     parser.add_argument("--config", type=str, required=True, help="Path to YAML config")
     parser.add_argument("--seeds", type=int, nargs="+", default=[42], help="Random seeds")
+    parser.add_argument(
+        "--device",
+        type=str,
+        default="auto",
+        choices=["auto", "cuda", "mps", "cpu"],
+        help="Device target (default: auto)",
+    )
     args = parser.parse_args()
+    device = resolve_device(args.device)
 
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
@@ -118,6 +128,7 @@ def main():
                 sampler_type=tc.get("sampler_type", "standard"),
                 sampler_pos_fraction=tc.get("sampler_pos_fraction", 0.5),
                 eval_mode=tc.get("eval_mode", "transductive"),
+                device=device,
                 results_dir=cfg.get("results_dir", "results"),
                 run_name=run_name,
             )
