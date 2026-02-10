@@ -26,26 +26,22 @@
     "fraud_rate_known": 0.012654199857865651
   },
   "sample_metrics": {
-    "sample_nodes": 85,
-    "sample_edges": 62,
-    "avg_clustering": 0.12352941176470589,
-    "transitivity": 0.30612244897959184,
-    "assortativity": 0.3949111188567442,
+    "sample_nodes": 40,
+    "sample_edges": 26,
+    "avg_clustering": 0.11666666666666667,
+    "transitivity": 0.42857142857142855,
+    "assortativity": 0.35802469135802467,
     "max_core_number": 2,
     "sample_component_sizes": [
-      8,
-      8,
-      4,
+      5,
       4,
       3,
       3,
       3,
-      3,
-      3,
-      3,
-      3,
-      3,
-      3,
+      2,
+      2,
+      2,
+      2,
       2,
       2,
       2,
@@ -56,188 +52,188 @@
     ],
     "top_degree_centrality": [
       {
-        "local_node": 1243,
+        "local_node": 666,
         "node_id": 1991247,
-        "score": 0.047619047619047616
+        "score": 0.07692307692307693
       },
       {
-        "local_node": 1744,
-        "node_id": 2841839,
-        "score": 0.047619047619047616
-      },
-      {
-        "local_node": 1633,
-        "node_id": 2700109,
-        "score": 0.03571428571428571
-      },
-      {
-        "local_node": 1706,
+        "local_node": 921,
         "node_id": 2796829,
-        "score": 0.03571428571428571
+        "score": 0.07692307692307693
       },
       {
-        "local_node": 1707,
-        "node_id": 2796880,
-        "score": 0.03571428571428571
-      },
-      {
-        "local_node": 1741,
-        "node_id": 2841634,
-        "score": 0.03571428571428571
-      },
-      {
-        "local_node": 426,
-        "node_id": 646108,
-        "score": 0.023809523809523808
-      },
-      {
-        "local_node": 927,
-        "node_id": 1540036,
-        "score": 0.023809523809523808
-      },
-      {
-        "local_node": 1094,
-        "node_id": 1784220,
-        "score": 0.023809523809523808
-      },
-      {
-        "local_node": 1224,
+        "local_node": 656,
         "node_id": 1965771,
-        "score": 0.023809523809523808
+        "score": 0.05128205128205128
       },
       {
-        "local_node": 1256,
-        "node_id": 2011341,
-        "score": 0.023809523809523808
+        "local_node": 818,
+        "node_id": 2489030,
+        "score": 0.05128205128205128
       },
       {
-        "local_node": 1384,
-        "node_id": 2242017,
-        "score": 0.023809523809523808
+        "local_node": 874,
+        "node_id": 2698587,
+        "score": 0.05128205128205128
+      },
+      {
+        "local_node": 876,
+        "node_id": 2699879,
+        "score": 0.05128205128205128
+      },
+      {
+        "local_node": 881,
+        "node_id": 2701581,
+        "score": 0.05128205128205128
+      },
+      {
+        "local_node": 944,
+        "node_id": 2841839,
+        "score": 0.05128205128205128
+      },
+      {
+        "local_node": 963,
+        "node_id": 2868094,
+        "score": 0.05128205128205128
+      },
+      {
+        "local_node": 966,
+        "node_id": 2868725,
+        "score": 0.05128205128205128
+      },
+      {
+        "local_node": 215,
+        "node_id": 598895,
+        "score": 0.02564102564102564
+      },
+      {
+        "local_node": 323,
+        "node_id": 974994,
+        "score": 0.02564102564102564
       }
     ],
     "top_betweenness": [
       {
-        "local_node": 1752,
-        "node_id": 2849572,
-        "score": 0.004216867469879518
+        "local_node": 921,
+        "node_id": 2796829,
+        "score": 0.013157894736842105
       },
       {
-        "local_node": 1744,
-        "node_id": 2841839,
-        "score": 0.0030120481927710845
+        "local_node": 666,
+        "node_id": 1991247,
+        "score": 0.0037593984962406013
       },
       {
-        "local_node": 1785,
-        "node_id": 2882065,
-        "score": 0.0018072289156626509
-      },
-      {
-        "local_node": 1494,
-        "node_id": 2449519,
-        "score": 0.0013386880856760374
-      },
-      {
-        "local_node": 1094,
-        "node_id": 1784220,
-        "score": 0.0012048192771084338
-      },
-      {
-        "local_node": 1742,
-        "node_id": 2841667,
-        "score": 0.0006024096385542169
-      },
-      {
-        "local_node": 6,
-        "node_id": 16561,
-        "score": 0.0
-      },
-      {
-        "local_node": 146,
-        "node_id": 218356,
-        "score": 0.0
-      },
-      {
-        "local_node": 156,
-        "node_id": 233844,
-        "score": 0.0
-      },
-      {
-        "local_node": 299,
-        "node_id": 477783,
-        "score": 0.0
-      },
-      {
-        "local_node": 392,
+        "local_node": 215,
         "node_id": 598895,
         "score": 0.0
       },
       {
-        "local_node": 411,
-        "node_id": 624990,
+        "local_node": 323,
+        "node_id": 974994,
+        "score": 0.0
+      },
+      {
+        "local_node": 377,
+        "node_id": 1132032,
+        "score": 0.0
+      },
+      {
+        "local_node": 380,
+        "node_id": 1144760,
+        "score": 0.0
+      },
+      {
+        "local_node": 452,
+        "node_id": 1374881,
+        "score": 0.0
+      },
+      {
+        "local_node": 592,
+        "node_id": 1793356,
+        "score": 0.0
+      },
+      {
+        "local_node": 593,
+        "node_id": 1793594,
+        "score": 0.0
+      },
+      {
+        "local_node": 656,
+        "node_id": 1965771,
+        "score": 0.0
+      },
+      {
+        "local_node": 667,
+        "node_id": 1995223,
+        "score": 0.0
+      },
+      {
+        "local_node": 818,
+        "node_id": 2489030,
         "score": 0.0
       }
     ],
     "top_pagerank": [
       {
-        "local_node": 1744,
-        "node_id": 2841839,
-        "score": 0.01993852801663336
-      },
-      {
-        "local_node": 1243,
-        "node_id": 1991247,
-        "score": 0.01742573027389423
-      },
-      {
-        "local_node": 927,
-        "node_id": 1540036,
-        "score": 0.017172714549165972
-      },
-      {
-        "local_node": 1094,
-        "node_id": 1784220,
-        "score": 0.017172714549165972
-      },
-      {
-        "local_node": 1494,
-        "node_id": 2449519,
-        "score": 0.017172714549165972
-      },
-      {
-        "local_node": 1631,
+        "local_node": 876,
         "node_id": 2699879,
-        "score": 0.017172714549165972
+        "score": 0.0364904833062664
       },
       {
-        "local_node": 1639,
-        "node_id": 2701738,
-        "score": 0.017172714549165972
+        "local_node": 944,
+        "node_id": 2841839,
+        "score": 0.0364904833062664
       },
       {
-        "local_node": 1681,
-        "node_id": 2763891,
-        "score": 0.017172714549165972
+        "local_node": 666,
+        "node_id": 1991247,
+        "score": 0.03630319148937096
       },
       {
-        "local_node": 1738,
-        "node_id": 2839009,
-        "score": 0.017172714549165972
+        "local_node": 921,
+        "node_id": 2796829,
+        "score": 0.03630319148937095
       },
       {
-        "local_node": 426,
-        "node_id": 646108,
-        "score": 0.0152734778121775
-      },
-      {
-        "local_node": 1675,
-        "node_id": 2753567,
-        "score": 0.0152734778121775
-      },
-      {
-        "local_node": 1772,
+        "local_node": 963,
         "node_id": 2868094,
-        "score": 0.0152734778121775
+        "score": 0.032456140350877204
+      },
+      {
+        "local_node": 966,
+        "node_id": 2868725,
+        "score": 0.032456140350877204
+      },
+      {
+        "local_node": 215,
+        "node_id": 598895,
+        "score": 0.025
+      },
+      {
+        "local_node": 323,
+        "node_id": 974994,
+        "score": 0.025
+      },
+      {
+        "local_node": 377,
+        "node_id": 1132032,
+        "score": 0.025
+      },
+      {
+        "local_node": 380,
+        "node_id": 1144760,
+        "score": 0.025
+      },
+      {
+        "local_node": 452,
+        "node_id": 1374881,
+        "score": 0.025
+      },
+      {
+        "local_node": 592,
+        "node_id": 1793356,
+        "score": 0.025
       }
     ]
   }

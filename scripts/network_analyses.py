@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -783,6 +784,46 @@ def analyze_one_dataset(
     }
 
 
+def copy_results_to_report_assets(
+    output_root: Path,
+    report_fig_dir: Path,
+    report_ref_dir: Path,
+) -> None:
+    """Mirror generated artifacts into report folders.
+
+    - Figures go to docs/figures with stable prefixed names.
+    - Structured data (JSON/CSV) goes to docs/references/network_analyises.
+    """
+    report_fig_dir.mkdir(parents=True, exist_ok=True)
+    report_ref_dir.mkdir(parents=True, exist_ok=True)
+
+    for dataset_dir in sorted(output_root.iterdir()):
+        if not dataset_dir.is_dir():
+            continue
+
+        dataset_name = dataset_dir.name
+
+        # Copy plot images for direct use from docs/final_report.md.
+        for png in sorted(dataset_dir.glob("*.png")):
+            target = report_fig_dir / f"network_{dataset_name}_{png.name}"
+            shutil.copy2(png, target)
+
+        # Copy metrics/csv references for reproducibility appendix material.
+        for artifact in sorted(dataset_dir.glob("*.json")) + sorted(dataset_dir.glob("*.csv")):
+            target = report_ref_dir / f"{dataset_name}_{artifact.name}"
+            shutil.copy2(artifact, target)
+
+    summary_csv = output_root / "summary.csv"
+    if summary_csv.exists():
+        shutil.copy2(summary_csv, report_ref_dir / "summary.csv")
+
+    logger.info(
+        "Copied report assets to figures=%s and references=%s",
+        report_fig_dir,
+        report_ref_dir,
+    )
+
+
 def build_datasets(data_root: Path, names: list[str]) -> list[NetworkDataset]:
     loaders = {
         "elliptic_tx": load_elliptic_tx,
@@ -834,6 +875,23 @@ def parse_args() -> argparse.Namespace:
         default=12000,
         help="Maximum sampled edges used for network snapshot visuals.",
     )
+    parser.add_argument(
+        "--report-fig-dir",
+        type=str,
+        default="docs/figures",
+        help="Directory where report-ready figures are mirrored.",
+    )
+    parser.add_argument(
+        "--report-ref-dir",
+        type=str,
+        default="docs/references/network_analyises",
+        help="Directory where report reference metrics/csv files are mirrored.",
+    )
+    parser.add_argument(
+        "--skip-report-copy",
+        action="store_true",
+        help="Do not mirror outputs to report figure/reference folders.",
+    )
     return parser.parse_args()
 
 
@@ -869,6 +927,13 @@ def main() -> None:
     summary_df = pd.DataFrame(summary_rows)
     summary_df.to_csv(output_root / "summary.csv", index=False)
     logger.info("Saved summary to %s", output_root / "summary.csv")
+
+    if not args.skip_report_copy:
+        copy_results_to_report_assets(
+            output_root=output_root,
+            report_fig_dir=Path(args.report_fig_dir),
+            report_ref_dir=Path(args.report_ref_dir),
+        )
 
 
 if __name__ == "__main__":

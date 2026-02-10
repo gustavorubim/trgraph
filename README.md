@@ -97,6 +97,7 @@ uv run python scripts/network_analyses.py --data-root data --output-root network
 ```
 
 Outputs are saved under `network_analyises/<dataset_name>/` (metrics JSON, centrality CSV, and figures), plus `network_analyises/summary.csv`.
+The script also mirrors report-ready outputs into `docs/figures/` and `docs/references/network_analyises/` by default.
 
 ## Configuration-Driven Splits
 
