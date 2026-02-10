@@ -88,6 +88,16 @@ DGraphFin has no public direct download URL in this repo. The script supports tw
 
 The dataset contains about 3.7M nodes, 4.3M edges, 17 node features, 11 edge types, and edge timestamps.
 
+## Network Shape Analysis Plots
+
+Generate report-ready network visualizations and structural metrics for each dataset:
+
+```bash
+uv run python scripts/network_analyses.py --data-root data --output-root network_analyises
+```
+
+Outputs are saved under `network_analyises/<dataset_name>/` (metrics JSON, centrality CSV, and figures), plus `network_analyises/summary.csv`.
+
 ## Configuration-Driven Splits
 
 Split behavior is controlled by each YAML config:
@@ -120,6 +130,7 @@ graphtest/
 |   |-- run_baselines.py
 |   |-- run_trgnn.py
 |   |-- run_ablations.py
+|   |-- network_analyses.py
 |   |-- plot_results.py
 |   `-- generate_diagrams.py
 |-- docs/
