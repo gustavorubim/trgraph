@@ -17,6 +17,7 @@ dependencies = [
     "tqdm>=4.64",
     "gdown>=5.2.1",
     "tensorboard>=2.14",
+    "kaggle>=1.7.4.5",
 ]
 
 [project.optional-dependencies]
@@ -39,3 +40,11 @@ dev = [
 ]
 
 [tool.uv]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128", marker = "platform_system == 'Windows'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
