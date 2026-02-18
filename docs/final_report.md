@@ -245,6 +245,8 @@ flowchart LR
 
 ## 4. Evidence-Driven Model Evolution
 
+This section follows the exact chronology of model evolution. We started with a broad model-comparison baseline, moved to targeted ablations when the initial DGraphFin AP remained low, and then switched to a gated OAT process when local ablations failed to produce a robust fix. The section is intentionally ordered as baseline → ablation → OAT → promoted validation.
+
 ### 4.1 Baseline Matrix (5 Models × 4 Configurations)
 
 Question/goal: What is the starting performance landscape before interventions?
@@ -325,13 +327,13 @@ Transition: The next step is to isolate TR-GNN component and architecture sensit
 
 See full plot set in Appendix B.1 to Appendix B.6.
 
-### 4.2 Ablation Experiments (Components, Depth, Fanout)
+### 4.2 Ablation Experiments (Components, Loss, Depth, Fanout)
 
 Question/goal: Which core TR-GNN design choices are robust and which are fragile?
 
 Experiment design:
 - Seed-42 targeted ablations.
-- Families: component toggles (`use_rel`, `use_time`), depth, and fanout.
+- Families: component toggles (`use_rel`, `use_time`), loss variants, aggregation, depth, and fanout.
 - Report AP first, then AUROC.
 
 Results:
@@ -375,6 +377,25 @@ Results:
 | Fanout small [5,5] | 0.8810 | 0.7590 |
 | Fanout medium [15,10] (default) | 0.8880 | 0.7440 |
 | Fanout large [25,15] | 0.8920 | 0.7560 |
+
+**Table 10A. Complete ablation inventory (seed 42 AP).**
+
+| Ablation family | Variant | Elliptic++ TX AP | DGraphFin Official AP |
+|---|---|---:|---:|
+| Component | `ablation_no_time` | 0.4950 | 0.0404 |
+| Component | `ablation_no_relation` | 0.5058 | 0.0384 |
+| Component | `ablation_no_both` | 0.5210 | 0.0383 |
+| Loss | `ablation_focal` | 0.5588 | 0.0361 |
+| Loss + component | `ablation_focal_no_time` | 0.4861 | 0.0369 |
+| Loss + component | `ablation_focal_no_relation` | 0.5531 | 0.0357 |
+| Loss + component | `ablation_focal_no_both` | 0.4447 | 0.0351 |
+| Aggregation | `ablation_sum_aggr` | 0.5364 | 0.0414 |
+| Depth | `ablation_depth_1` | 0.3315 | 0.0386 |
+| Depth | `ablation_depth_2` | 0.5161 | 0.0399 |
+| Depth | `ablation_depth_3` | 0.5341 | 0.0370 |
+| Fanout | `ablation_fanout_small` | 0.5003 | 0.0388 |
+| Fanout | `ablation_fanout_medium` | 0.5250 | 0.0350 |
+| Fanout | `ablation_fanout_large` | 0.5173 | 0.0381 |
 
 Curated ablation visuals:
 
@@ -510,33 +531,45 @@ Results:
 | R-GCN | 0.0400 ± 0.0009 | 0.0529 ± 0.0006 | +0.0128 | 0.0308 ± 0.0007 | 0.0436 ± 0.0009 | +0.0128 |
 | TR-GNN | 0.0390 ± 0.0004 | 0.0561 ± 0.0004 | +0.0171 | 0.0293 ± 0.0004 | 0.0440 ± 0.0003 | +0.0147 |
 
-**Table 16. TR-GNN AUROC before vs after promoted presets.**
+**Table 16. AUROC before vs after promoted presets by model (mean ± std).**
 
-| Split | Initial | Promoted | Delta |
-|---|---:|---:|---:|
-| Official | 0.7597 | 0.8276 | +0.0679 |
-| Temporal | 0.7963 | 0.8542 | +0.0579 |
+| Model | Official AUROC Initial | Official AUROC Promoted | Official dAUROC | Temporal AUROC Initial | Temporal AUROC Promoted | Temporal dAUROC |
+|---|---:|---:|---:|---:|---:|---:|
+| MLP | 0.7210 ± 0.0019 | 0.7210 ± 0.0019 | +0.0000 | 0.7476 ± 0.0038 | 0.7476 ± 0.0038 | +0.0000 |
+| Deep MLP | 0.7243 ± 0.0007 | 0.7243 ± 0.0007 | +0.0000 | 0.7498 ± 0.0009 | 0.7498 ± 0.0009 | +0.0000 |
+| GraphSAGE | 0.7596 ± 0.0012 | 0.7808 ± 0.0012 | +0.0212 | 0.7965 ± 0.0004 | 0.8069 ± 0.0037 | +0.0104 |
+| R-GCN | 0.7652 ± 0.0009 | 0.8103 ± 0.0007 | +0.0451 | 0.7959 ± 0.0019 | 0.8381 ± 0.0017 | +0.0422 |
+| TR-GNN | 0.7597 ± 0.0024 | 0.8276 ± 0.0034 | +0.0679 | 0.7963 ± 0.0008 | 0.8542 ± 0.0037 | +0.0579 |
 
-**Table 17. TR-GNN F1 before vs after promoted presets.**
+**Table 17. F1 before vs after promoted presets by model (mean ± std).**
 
-| Split | Initial | Promoted | Delta |
-|---|---:|---:|---:|
-| Official | 0.0848 | 0.1061 | +0.0212 |
-| Temporal | 0.0705 | 0.0928 | +0.0223 |
+| Model | Official F1 Initial | Official F1 Promoted | Official dF1 | Temporal F1 Initial | Temporal F1 Promoted | Temporal dF1 |
+|---|---:|---:|---:|---:|---:|---:|
+| MLP | 0.0566 ± 0.0008 | 0.0566 ± 0.0008 | +0.0000 | 0.0363 ± 0.0019 | 0.0363 ± 0.0019 | +0.0000 |
+| Deep MLP | 0.0580 ± 0.0002 | 0.0580 ± 0.0002 | +0.0000 | 0.0370 ± 0.0018 | 0.0370 ± 0.0018 | +0.0000 |
+| GraphSAGE | 0.0809 ± 0.0008 | 0.0860 ± 0.0012 | +0.0051 | 0.0726 ± 0.0035 | 0.0830 ± 0.0012 | +0.0104 |
+| R-GCN | 0.0867 ± 0.0039 | 0.1003 ± 0.0017 | +0.0136 | 0.0724 ± 0.0015 | 0.0936 ± 0.0032 | +0.0212 |
+| TR-GNN | 0.0848 ± 0.0020 | 0.1061 ± 0.0017 | +0.0212 | 0.0705 ± 0.0012 | 0.0928 ± 0.0005 | +0.0223 |
 
-**Table 18. TR-GNN Recall@100 before vs after promoted presets.**
+**Table 18. Recall@100 before vs after promoted presets by model (mean ± std).**
 
-| Split | Initial | Promoted | Delta |
-|---|---:|---:|---:|
-| Official | 0.0039 | 0.0066 | +0.0027 |
-| Temporal | 0.0047 | 0.0057 | +0.0011 |
+| Model | Official R@100 Initial | Official R@100 Promoted | Official dR@100 | Temporal R@100 Initial | Temporal R@100 Promoted | Temporal dR@100 |
+|---|---:|---:|---:|---:|---:|---:|
+| MLP | 0.0023 ± 0.0002 | 0.0023 ± 0.0002 | +0.0000 | 0.0013 ± 0.0007 | 0.0013 ± 0.0007 | +0.0000 |
+| Deep MLP | 0.0029 ± 0.0011 | 0.0029 ± 0.0011 | +0.0000 | 0.0025 ± 0.0007 | 0.0025 ± 0.0007 | +0.0000 |
+| GraphSAGE | 0.0026 ± 0.0004 | 0.0042 ± 0.0002 | +0.0016 | 0.0041 ± 0.0009 | 0.0045 ± 0.0009 | +0.0004 |
+| R-GCN | 0.0039 ± 0.0011 | 0.0063 ± 0.0010 | +0.0024 | 0.0041 ± 0.0003 | 0.0063 ± 0.0013 | +0.0021 |
+| TR-GNN | 0.0039 ± 0.0004 | 0.0066 ± 0.0008 | +0.0027 | 0.0047 ± 0.0009 | 0.0057 ± 0.0015 | +0.0011 |
 
-**Table 19. TR-GNN Recall@1000 before vs after promoted presets.**
+**Table 19. Recall@1000 before vs after promoted presets by model (mean ± std).**
 
-| Split | Initial | Promoted | Delta |
-|---|---:|---:|---:|
-| Official | 0.0343 | 0.0437 | +0.0095 |
-| Temporal | 0.0306 | 0.0444 | +0.0138 |
+| Model | Official R@1000 Initial | Official R@1000 Promoted | Official dR@1000 | Temporal R@1000 Initial | Temporal R@1000 Promoted | Temporal dR@1000 |
+|---|---:|---:|---:|---:|---:|---:|
+| MLP | 0.0193 ± 0.0009 | 0.0193 ± 0.0009 | +0.0000 | 0.0157 ± 0.0018 | 0.0157 ± 0.0018 | +0.0000 |
+| Deep MLP | 0.0192 ± 0.0007 | 0.0192 ± 0.0007 | +0.0000 | 0.0170 ± 0.0025 | 0.0170 ± 0.0025 | +0.0000 |
+| GraphSAGE | 0.0334 ± 0.0025 | 0.0345 ± 0.0009 | +0.0011 | 0.0431 ± 0.0007 | 0.0429 ± 0.0012 | -0.0002 |
+| R-GCN | 0.0351 ± 0.0032 | 0.0454 ± 0.0005 | +0.0103 | 0.0365 ± 0.0012 | 0.0499 ± 0.0038 | +0.0134 |
+| TR-GNN | 0.0343 ± 0.0007 | 0.0437 ± 0.0030 | +0.0095 | 0.0306 ± 0.0051 | 0.0444 ± 0.0011 | +0.0138 |
 
 Curated promoted visuals:
 
@@ -551,6 +584,7 @@ Consistency check:
 Decision/takeaway:
 - Promoted gains transfer from study runner to standard pipeline.
 - Improvements apply to graph models broadly, not feature-only models.
+- The strongest and most consistent promoted gains are on R-GCN and TR-GNN, with TR-GNN as final top AP model on both splits.
 
 Transition: Section 4.5 freezes the final promoted architecture and config.
 
