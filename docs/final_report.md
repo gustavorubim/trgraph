@@ -319,9 +319,9 @@ Curated main visual evidence:
 ![Figure 8. DGraphFin temporal model comparison.](figures/dgraphfin_temporal_model_comparison.png)
 
 Decision/takeaway:
-- Graph structure dominates gains versus feature-only baselines: GraphSAGE, R-GCN, and TR-GNN all roughly double MLP AP on every configuration.
+- Graph structure dominates gains versus feature-only baselines: GraphSAGE, R-GCN, and TR-GNN improve AP over MLP on every configuration, with gains ranging from roughly 1.5x to 2.4x.
 - TR-GNN is the strongest model on Elliptic++ TX (AP 0.5255), confirming that temporal-relational message passing adds value when temporal signal is well-structured.
-- DGraphFin remains stubbornly low-AP for all models (best: R-GCN at 0.0400 official, GraphSAGE at 0.0312 temporal). At these levels, the models are barely better than random ranking on the fraud class — an unsatisfying outcome that motivated the next phase of investigation.
+- DGraphFin remains stubbornly low-AP for all models (best: R-GCN at 0.0400 official, GraphSAGE at 0.0312 temporal). Although these values are above the class-prior random AP baseline (~0.013), they are still operationally weak for deployment and motivated the next phase of investigation.
 
 The gap between Elliptic++ and DGraphFin performance suggested that the bottleneck on DGraphFin was not model capacity but something more fundamental: graph sparsity, extreme class imbalance (1.3% fraud), or missing structural signal. Before launching a systematic intervention study, we first needed to understand which TR-GNN design choices were robust and which were fragile.
 
@@ -342,41 +342,41 @@ Results:
 
 | Variant | use_rel | use_time | Elliptic++ TX AP | DGraphFin Official AP |
 |---|:---:|:---:|---:|---:|
-| TR-GNN full | Yes | Yes | 0.5200 | 0.0390 |
-| No time | Yes | No | 0.4950 | **0.0400** |
-| No relation | No | Yes | 0.5060 | 0.0380 |
-| No both | No | No | **0.5210** | 0.0380 |
+| TR-GNN full | Yes | Yes | 0.5197 | 0.0393 |
+| No time | Yes | No | 0.4950 | **0.0404** |
+| No relation | No | Yes | 0.5058 | 0.0384 |
+| No both | No | No | **0.5210** | 0.0383 |
 
 **Table 8. Component ablation AUROC (seed 42).**
 
 | Variant | use_rel | use_time | Elliptic++ TX AUROC | DGraphFin Official AUROC |
 |---|:---:|:---:|---:|---:|
-| TR-GNN full | Yes | Yes | 0.8870 | 0.7560 |
-| No time | Yes | No | 0.8800 | **0.7670** |
-| No relation | No | Yes | 0.8770 | 0.7610 |
-| No both | No | No | **0.8910** | 0.7590 |
+| TR-GNN full | Yes | Yes | 0.8873 | 0.7564 |
+| No time | Yes | No | 0.8799 | **0.7671** |
+| No relation | No | Yes | 0.8767 | 0.7608 |
+| No both | No | No | **0.8909** | 0.7593 |
 
 **Table 9. Depth/Fanout ablation AP (seed 42).**
 
 | Variant | Elliptic++ TX AP | DGraphFin Official AP |
 |---|---:|---:|
-| Depth 1 (1-hop) | 0.3320 | 0.0390 |
-| Depth 2 (default) | 0.5160 | **0.0400** |
-| Depth 3 (3-hop) | **0.5340** | 0.0370 |
-| Fanout small [5,5] | 0.5000 | 0.0390 |
+| Depth 1 (1-hop) | 0.3315 | 0.0386 |
+| Depth 2 (default) | 0.5161 | 0.0399 |
+| Depth 3 (3-hop) | **0.5341** | 0.0370 |
+| Fanout small [5,5] | 0.5003 | 0.0388 |
 | Fanout medium [15,10] (default) | **0.5250** | 0.0350 |
-| Fanout large [25,15] | 0.5170 | 0.0380 |
+| Fanout large [25,15] | 0.5173 | 0.0381 |
 
 **Table 10. Depth/Fanout ablation AUROC (seed 42).**
 
 | Variant | Elliptic++ TX AUROC | DGraphFin Official AUROC |
 |---|---:|---:|
-| Depth 1 (1-hop) | 0.8700 | 0.7590 |
-| Depth 2 (default) | **0.8990** | **0.7620** |
-| Depth 3 (3-hop) | 0.8840 | 0.7500 |
-| Fanout small [5,5] | 0.8810 | 0.7590 |
-| Fanout medium [15,10] (default) | 0.8880 | 0.7440 |
-| Fanout large [25,15] | 0.8920 | 0.7560 |
+| Depth 1 (1-hop) | 0.8699 | 0.7586 |
+| Depth 2 (default) | **0.8987** | **0.7618** |
+| Depth 3 (3-hop) | 0.8844 | 0.7497 |
+| Fanout small [5,5] | 0.8806 | 0.7585 |
+| Fanout medium [15,10] (default) | 0.8875 | 0.7444 |
+| Fanout large [25,15] | 0.8919 | 0.7555 |
 
 **Table 10A. Complete ablation inventory (seed 42 AP).**
 
@@ -634,8 +634,8 @@ The tables below present the best available results for each model and dataset c
 |---|---|---|---|---|
 | MLP | 0.7007 ± 0.0054 | 0.7959 ± 0.0081 | 0.7210 ± 0.0019 | 0.7476 ± 0.0038 |
 | Deep MLP | 0.8011 ± 0.0110 | 0.8374 ± 0.0080 | 0.7243 ± 0.0007 | 0.7498 ± 0.0009 |
-| GraphSAGE | 0.8675 ± 0.0037 | **0.9034 ± 0.0004** | 0.7808 ± 0.0012 | 0.8069 ± 0.0037 |
-| R-GCN | 0.8826 ± 0.0051 | 0.9038 ± 0.0008 | 0.8103 ± 0.0007 | 0.8381 ± 0.0017 |
+| GraphSAGE | 0.8675 ± 0.0037 | 0.9034 ± 0.0004 | 0.7808 ± 0.0012 | 0.8069 ± 0.0037 |
+| R-GCN | 0.8826 ± 0.0051 | **0.9038 ± 0.0008** | 0.8103 ± 0.0007 | 0.8381 ± 0.0017 |
 | TR-GNN | **0.8856 ± 0.0036** | 0.9019 ± 0.0021 | **0.8276 ± 0.0034** | **0.8542 ± 0.0037** |
 
 **Table 22. Final F1 — all models and datasets.**
@@ -705,7 +705,7 @@ The tables below present the best available results for each model and dataset c
 | Temporal | Recall@1000 | 0.0306 | 0.0444 | +0.0138 | +45.1% |
 
 Summary of final landscape:
-- **TR-GNN is the top-AP model on all four dataset configurations** after the promoted preset is applied to DGraphFin. It leads on AP and AUROC consistently, confirming that temporal-relational message passing provides the best ranking quality.
+- **TR-GNN is the top-AP model on all four dataset configurations** after the promoted preset is applied to DGraphFin. It also leads AUROC on 3 of 4 configurations (R-GCN is highest on Elliptic++ Addr), confirming strong ranking quality from temporal-relational message passing.
 - **R-GCN is competitive or better on threshold-dependent metrics** (F1, Recall@100, Recall@1000) on DGraphFin, likely because its relation-specific weight matrices produce sharper decision boundaries even if ranking quality (AP/AUROC) is lower.
 - **The OAT-promoted preset benefits all graph models**, not just TR-GNN. GraphSAGE, R-GCN, and TR-GNN all improve under reverse edges + sum aggregation, while MLP and Deep MLP are unaffected (as expected, since they do not use graph structure).
 - **The largest relative gains are on DGraphFin Temporal** (TR-GNN AP +50.2%), demonstrating that the promoted preset generalizes across split strategies and does not overfit to the official split used during intervention screening.
