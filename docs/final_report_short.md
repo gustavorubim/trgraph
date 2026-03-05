@@ -6,6 +6,10 @@ Georgia Institute of Technology CS 7643 Deep Learning, Spring 2026
 
 ---
 
+## Abstract
+
+Financial fraud detection on graphs is challenging because transaction networks are temporal, relational, and extremely imbalanced. In this project, we study whether temporal-relational graph neural networks improve node-level fraud detection on two public benchmarks, Elliptic++ and DGraphFin. We evaluate models using Average Precision and pair the core architecture with a structured one-at-a-time optimization protocol over graph construction, model design, and loss choices. Our results indicate that graph-aware architectural decisions matter more than standard loss reweighting on the hardest benchmark: preserving temporal information, modeling relation types, and adding reverse edges were more important than focal or class-balanced losses under severe imbalance. Overall, the project supports temporal-relational message passing as a useful direction for financial fraud detection and identifies graph construction as a primary driver of performance.
+
 ## 1. Introduction
 
 ### 1.1 Background and Motivation
@@ -14,13 +18,13 @@ The goal of this project was to test whether targeted enhancements to graph neur
 
 Financial fraud costs the global economy over $5 trillion annually, with transaction-level detection remaining one of the hardest challenges in applied machine learning [1]. Traditional rule-based systems fail to adapt to evolving fraud patterns, while tabular classifiers discard the rich relational structure embedded in transaction networks. Graph Neural Networks (GNNs) offer a principled way to exploit this structure: by propagating information along edges that represent real financial relationships, GNNs can capture multi-hop behavioral patterns invisible to node-level models.
 
-However, financial graphs present unique difficulties that generic GNNs are not designed to handle. First, transactions carry temporal semantics — the order and timing of interactions distinguish legitimate usage from fraudulent bursts. Second, edges encode heterogeneous relationships (e.g., different transaction types or social connections), and collapsing them into a single edge type discards discriminative signal. Third, fraud is extremely rare: real-world fraud rates of 1–10% create severe class imbalance where standard training objectives fail to prioritize the minority class.
+However, financial graphs present unique difficulties that generic GNNs are not designed to handle. First, transactions carry temporal semantics: the order and timing of interactions distinguish legitimate usage from fraudulent bursts. Second, edges encode heterogeneous relationships (e.g., different transaction types or social connections), and collapsing them into a single edge type discards discriminative signal. Third, fraud is extremely rare: real-world fraud rates of 1–10% create severe class imbalance where standard training objectives fail to prioritize the minority class.
 
-These challenges motivate a temporal-relational approach to graph-based fraud detection. By injecting learned time and relation embeddings directly into the message-passing computation, the model can distinguish between structurally similar neighborhoods that differ in their temporal and relational signatures. Beyond the model itself, the scale and imbalance of fraud graphs demand a systematic optimization methodology — ad-hoc hyperparameter tuning is unlikely to identify the structural interventions needed to improve performance on the hardest benchmarks.
+These challenges motivate a temporal-relational approach to graph-based fraud detection. By injecting learned time and relation embeddings directly into the message-passing computation, the model can distinguish between structurally similar neighborhoods that differ in their temporal and relational signatures. Beyond the model itself, the scale and imbalance of fraud graphs demand a systematic optimization methodology; ad-hoc hyperparameter tuning is unlikely to identify the structural interventions needed to improve performance on the hardest benchmarks.
 
 ### 1.2 Problem Statement
 
-We classify fraudulent nodes on two public financial graph benchmarks — Elliptic++ [1, 2] and DGraphFin [3] — using temporal-relational GNNs. Average Precision (AP) is the primary evaluation metric, chosen because it directly measures ranking quality under class imbalance without requiring a fixed decision threshold.
+We classify fraudulent nodes on two public financial graph benchmarks: Elliptic++ [1, 2] and DGraphFin [3], using temporal-relational GNNs. Average Precision (AP) is the primary evaluation metric, chosen because it directly measures ranking quality under class imbalance without requiring a fixed decision threshold.
 
 ### 1.3 Related Work
 
@@ -245,13 +249,13 @@ The promoted preset improves all graph models on DGraphFin: GraphSAGE official A
 | TR-GNN (ours, promoted) | Official masks | Directed + reverse | 0.056 | 0.828 |
 | TR-GNN (ours, baseline) | Official masks | Directed only | 0.039 | 0.760 |
 
-The splits and graph construction differ, so this is not a direct comparison. However, the result is structurally informative: the DGraphFin paper's undirected edges implicitly double reachability (conceptually similar to our typed reverse edges). Our AP advantage may stem from preserving directionality via separate relation IDs rather than collapsing to undirected — each direction carries distinct semantics that undirected edges conflate. The baseline TR-GNN without reverse edges (AP 0.039) falls below their TGAT, consistent with bidirectional reachability being a prerequisite for competitive performance.
+The splits and graph construction differ, so this is not a direct comparison. However, the result is structurally informative: the DGraphFin paper's undirected edges implicitly double reachability (conceptually similar to our typed reverse edges). Our AP advantage may stem from preserving directionality via separate relation IDs rather than collapsing to undirected; each direction carries distinct semantics that undirected edges conflate. The baseline TR-GNN without reverse edges (AP 0.039) falls below their TGAT, consistent with bidirectional reachability being a prerequisite for competitive performance.
 
 ### 4.3 Problems Encountered
 
 Before running the full study, we expected three main risks: severe class imbalance, weak signal propagation in sparse graphs, and temporal evaluation that would still be easier than true streaming deployment because message passing remains transductive. The experiments confirmed the first two risks strongly and left the third as an unresolved limitation.
 
-**Extreme class imbalance on DGraphFin.** With only 1.3% fraud among labeled nodes and 2.5M unlabeled background nodes, all baseline models produced AP below 0.04. Standard loss-side interventions (focal loss, class-balanced CE, positive sampling) all failed the screen stage — the bottleneck was graph-level signal propagation, not loss calibration. This required shifting focus to graph-construction interventions.
+**Extreme class imbalance on DGraphFin.** With only 1.3% fraud among labeled nodes and 2.5M unlabeled background nodes, all baseline models produced AP below 0.04. Standard loss-side interventions (focal loss, class-balanced CE, positive sampling) all failed the screen stage; the bottleneck was graph-level signal propagation, not loss calibration. This required shifting focus to graph-construction interventions.
 
 **Focal loss failure.** Despite theoretical motivation for handling imbalanced data, focal loss degraded DGraphFin AP by 8.1%. The mechanism that helps on Elliptic++ TX (concentrating gradient on hard positives in well-connected neighborhoods) backfires when neighborhoods are sparse and positive signal is weak.
 
@@ -261,7 +265,7 @@ Before running the full study, we expected three main risks: severe class imbala
 
 ### 4.4 Limitations and Future Work
 
-The OAT protocol tests first-order effects and greedy pairwise interactions but cannot explore the full combinatorial space — higher-order interactions remain untested. Factorial or Bayesian optimization could uncover synergistic combinations. All experiments use static graph snapshots; streaming evaluation with online edge arrival would better reflect deployment. The attention mechanism needs redesign to handle reverse edges effectively. Only two dataset families were evaluated; generalization to other fraud benchmarks (YelpChi, Amazon) is not established.
+The OAT protocol tests first-order effects and greedy pairwise interactions but cannot explore the full combinatorial space; higher-order interactions remain untested. Factorial or Bayesian optimization could uncover synergistic combinations. All experiments use static graph snapshots; streaming evaluation with online edge arrival would better reflect deployment. The attention mechanism needs redesign to handle reverse edges effectively. Only two dataset families were evaluated; generalization to other fraud benchmarks (YelpChi, Amazon) is not established.
 
 ### 4.5 Ethical Considerations
 
@@ -308,5 +312,7 @@ In class-project terms, the outcome is mixed but positive. We succeeded at impro
 ## Appendix
 
 - **Full report:** See `docs/final_report.md` for extended tables (28 tables), per-seed breakdowns, and complete figure gallery (~50 figures).
-- **GitHub repository:** [https://github.com/gustavorubim/trgraph-project](https://github.com/gustavorubim/trgraph-project)
+- **GitHub repository:** [https://github.com/gustavorubim/CCS7643-trgraph-project.git](https://github.com/gustavorubim/CCS7643-trgraph-project.git)
 
+
+*Both students contributed equally to this project.*
