@@ -241,9 +241,9 @@ flowchart LR
 
 **Figure 4.** Ablation taxonomy used before optimization-stage interventions.
 
-Each ablation family tests a falsifiable null hypothesis about TR-GNN's design. Rejection of a null hypothesis implies the corresponding component is causally necessary for performance.
+Each ablation family tests a null hypothesis about TR-GNN's design. Rejecting a null hypothesis implies the corresponding component is causally necessary for performance.
 
-**Table 6B. Ablation falsification hypotheses.**
+**Table 1B. Ablation hypotheses and expected implications.**
 
 | Family | Null hypothesis | If rejected, implies |
 |---|---|---|
@@ -259,18 +259,13 @@ These hypotheses map to the H1–H7 bottleneck framework in `docs/hypotesis.md`:
 
 ## 4. Evidence-Driven Model Evolution
 
-This section follows the chronological arc of our model-evolution process, which unfolded in three phases driven by iterative dissatisfaction with DGraphFin performance. First, the baseline matrix (Section 4.1) revealed that while graph models consistently outperformed feature-only baselines and TR-GNN led on Elliptic++ TX, all models struggled on DGraphFin with AP below 0.04 — far too low for practical deployment. Second, targeted ablations (Section 4.2) probed whether component toggles, loss functions, depth, or sampling could unlock better performance; they identified promising signals (e.g., sum aggregation, focal loss on Elliptic++) but no single change reliably improved DGraphFin. Third, recognizing that the problem was structural rather than parametric, we designed a gated one-at-a-time (OAT) optimization study (Section 4.3) that systematically tested ten interventions derived from a code-level bottleneck analysis. This disciplined process — screen on one seed, confirm on three seeds, build cumulatively — produced the winning preset (reverse edges + sum aggregation) that was then validated in the standard pipeline (Section 4.4) and frozen as the final architecture (Section 4.5). Section 4.6 consolidates the final performance landscape across all models, datasets, and metrics.
+This section follows the chronological arc of our model-evolution process, which unfolded in three phases driven by iterative dissatisfaction with DGraphFin performance. First, the baseline matrix (Section 4.1) revealed that while graph models consistently outperformed feature-only baselines and TR-GNN led on Elliptic++ TX, all models struggled on DGraphFin with AP below 0.04 — far too low for practical deployment. Second, targeted ablations (Section 4.2) probed whether component toggles, loss functions, depth, or sampling could unlock better performance; they identified promising signals (e.g., sum aggregation, focal loss on Elliptic++) but no single change reliably improved DGraphFin. Third, recognizing that the problem was structural rather than parametric, we designed a gated one-at-a-time (OAT) optimization study (Section 4.3) that systematically tested ten interventions derived from a code-level bottleneck analysis. This disciplined process — screen on one seed, confirm on three seeds, build cumulatively — produced the winning preset (reverse edges + sum aggregation) that was then validated in the standard pipeline (Section 4.4) and frozen as the final architecture with a consolidated performance summary (Section 4.5).
 
 ### 4.1 Baseline Matrix (5 Models × 4 Configurations)
 
 The starting performance landscape establishes the baseline before any interventions.
 
-Experiment design:
-- 5 models evaluated on 4 dataset/split configurations.
-- Means and standard deviations over seeds 42, 123, 456.
-- AP-first reporting, then AUROC/F1/Recall.
-
-Results (metric-specific tables):
+Five models were evaluated on all four dataset/split configurations, with means and standard deviations computed over seeds 42, 123, 456. AP is reported first, followed by AUROC, F1, and Recall.
 
 **Table 2. Baseline AP (mean ± std).**
 
@@ -322,8 +317,6 @@ Results (metric-specific tables):
 | R-GCN | 0.5507 ± 0.0141 | 0.1115 ± 0.0021 | **0.0351 ± 0.0032** | 0.0365 ± 0.0012 |
 | TR-GNN | **0.5564 ± 0.0159** | 0.1379 ± 0.0181 | 0.0343 ± 0.0007 | 0.0306 ± 0.0051 |
 
-Curated main visual evidence:
-
 ![Figure 5. Elliptic++ TX model comparison.](figures/elliptic_tx_model_comparison.png)
 
 ![Figure 6. Elliptic++ Addr model comparison.](figures/elliptic_addr_model_comparison.png)
@@ -345,12 +338,7 @@ See full plot set in Appendix B.1 to Appendix B.6.
 
 This section probes which core TR-GNN design choices are robust and which are fragile.
 
-Experiment design:
-- Seed-42 targeted ablations.
-- Families: component toggles (`use_rel`, `use_time`), loss variants, aggregation, depth, and fanout.
-- Report AP first, then AUROC.
-
-Results:
+All ablations use seed 42 and cover component toggles (`use_rel`, `use_time`), loss variants, aggregation, depth, and fanout. AP is reported first, then AUROC.
 
 **Table 7. Component ablation AP (seed 42).**
 
@@ -411,8 +399,6 @@ Results:
 | Fanout | `ablation_fanout_medium` | 0.5250 | 0.0350 |
 | Fanout | `ablation_fanout_large` | 0.5173 | 0.0381 |
 
-Curated ablation visuals:
-
 ![Figure 9. Elliptic++ TX ablation AP deltas.](figures/elliptic_tx_ablation_deltas.png)
 
 ![Figure 10. DGraphFin ablation AP deltas.](figures/dgraphfin_ablation_deltas.png)
@@ -436,13 +422,7 @@ See full plot set in Appendix B.1 to Appendix B.6.
 
 The OAT study tests which interventions survive gated promotion under both the official and temporal splits.
 
-Experiment design:
-- Study config: `configs/studies/dgraphfin_oat.yaml`.
-- Screen stage: seed 42.
-- Confirm stage: seeds 42, 123, 456.
-- Primary metric AP, tie-break Recall@100.
-- Screen promotion rule: official dAP >= -0.0005.
-- Confirm keep rules: official dAP >= +0.0010, official seed wins >= 2/3, temporal dAP >= -0.0005.
+The study configuration (`configs/studies/dgraphfin_oat.yaml`) uses seed 42 for screening and seeds 42, 123, 456 for confirmation. The primary metric is AP with Recall@100 as tie-breaker. Screen promotion requires official dAP >= -0.0005; confirm gates require official dAP >= +0.0010, at least 2/3 seed wins on official, and temporal dAP >= -0.0005.
 
 ```mermaid
 flowchart LR
@@ -527,14 +507,9 @@ The final promoted preset is `I09_reverse_edges_relid + I00_sum_aggr`, driven by
 
 This section tests whether study-selected gains reproduce outside the study orchestration path.
 
-Experiment design:
-- Standard pipeline run:
+The promoted presets were validated in the standard pipeline:
 
 `uv run python scripts/run_all.py --configs configs/dgraphfin_promoted.yaml configs/dgraphfin_temporal_promoted.yaml --seeds 42 123 456 --skip-download`
-
-- Compare initial vs promoted metrics.
-
-Results:
 
 **Table 15. AP before vs after promoted presets by model (mean ± std).**
 
@@ -586,15 +561,13 @@ Results:
 | R-GCN | 0.0351 ± 0.0032 | 0.0454 ± 0.0005 | +0.0103 | 0.0365 ± 0.0012 | 0.0499 ± 0.0038 | +0.0134 |
 | TR-GNN | 0.0343 ± 0.0007 | 0.0437 ± 0.0030 | +0.0095 | 0.0306 ± 0.0051 | 0.0444 ± 0.0011 | +0.0138 |
 
-Curated promoted visuals:
-
 ![Figure 16. DGraphFin promoted official model comparison.](figures/dgraphfin_promoted_model_comparison.png)
 
 ![Figure 17. DGraphFin promoted temporal model comparison.](figures/dgraphfin_temporal_promoted_model_comparison.png)
 
-![Figure 17A. DGraphFin AP before vs after promoted preset by model.](figures/dgraphfin_before_after_ap.png)
+![Figure 18. DGraphFin AP before vs after promoted preset by model.](figures/dgraphfin_before_after_ap.png)
 
-**Figure 17A.** Grouped bar chart showing baseline versus promoted AP for all models on both DGraphFin splits. Delta annotations show absolute AP gains. MLP and Deep MLP are unchanged (no graph structure); graph models improve monotonically with TR-GNN showing the largest gain.
+**Figure 18.** Grouped bar chart showing baseline versus promoted AP for all models on both DGraphFin splits. Delta annotations show absolute AP gains. MLP and Deep MLP are unchanged (no graph structure); graph models improve monotonically with TR-GNN showing the largest gain.
 
 Consistency check:
 - Study cumulative TR-GNN AP: official 0.0556, temporal 0.0442.
@@ -604,7 +577,7 @@ Promoted gains transfer from study runner to standard pipeline. Improvements app
 
 See full promoted plot set in Appendix B.5 and Appendix B.6.
 
-### 4.5 Final Architecture Freeze and Adopted Configuration
+### 4.5 Final Architecture Freeze and Performance Summary
 
 The final architecture delta from baseline to promoted TR-GNN consists of two changes.
 
@@ -617,19 +590,13 @@ flowchart LR
     D --> F[configs/dgraphfin_temporal_promoted.yaml]
 ```
 
-**Figure 18.** Final architecture delta map from baseline to promoted preset.
+**Figure 19.** Final architecture delta map from baseline to promoted preset.
 
 Frozen settings:
 - `dataset.add_reverse_edges = true`
 - `model.aggr = sum`
 
-This freeze closes the evidence loop and feeds the interpretation in Section 5.
-
-### 4.6 Consolidated Final Performance Summary
-
-This section consolidates the final performance landscape across all models, datasets, and metrics after the full model-evolution process.
-
-Rather than repeating all per-metric tables here, the final landscape can be reconstructed from earlier sections: Elliptic++ results are unchanged from the baseline (Tables 2–6); DGraphFin promoted results by model and metric appear in Tables 15–19. The table below summarizes the net TR-GNN improvement from the OAT-promoted preset. The complete ablation inventory appears in Table 10A.
+The full per-metric landscape can be reconstructed from earlier sections: Elliptic++ results are unchanged from the baseline (Tables 2–6); DGraphFin promoted results by model and metric appear in Tables 15–19. The complete ablation inventory appears in Table 10A. The table below summarizes the net TR-GNN improvement from the promoted preset across all metrics.
 
 **Table 20. OAT promoted preset — TR-GNN improvement summary.**
 
@@ -718,7 +685,7 @@ Several directions could extend this work:
 
 ## 6. Conclusion and Reproducibility
 
-This study demonstrates two connected outcomes. First, the baseline matrix (Section 4.1) and ablation evidence (Section 4.2) showed that graph structure is the primary source of fraud-detection performance, but that local parameter changes could not resolve DGraphFin's low-AP regime. Second, recognizing the bottleneck as structural rather than parametric, the OAT optimization loop (Section 4.3) systematically tested ten hypothesis-driven interventions and identified reverse edges + sum aggregation as the winning combination. The promoted preset (Section 4.4) improved TR-GNN AP from 0.0390 to 0.0561 on the official split (+43.8%) and from 0.0293 to 0.0440 on the temporal split (+50.2%), with gains reproduced in the standard pipeline. The consolidated performance summary (Section 4.6) confirms that TR-GNN is the top-AP model on all four dataset configurations.
+This study demonstrates two connected outcomes. First, the baseline matrix (Section 4.1) and ablation evidence (Section 4.2) showed that graph structure is the primary source of fraud-detection performance, but that local parameter changes could not resolve DGraphFin's low-AP regime. Second, recognizing the bottleneck as structural rather than parametric, the OAT optimization loop (Section 4.3) systematically tested ten hypothesis-driven interventions and identified reverse edges + sum aggregation as the winning combination. The promoted preset (Section 4.4) improved TR-GNN AP from 0.0390 to 0.0561 on the official split (+43.8%) and from 0.0293 to 0.0440 on the temporal split (+50.2%), with gains reproduced in the standard pipeline. The consolidated performance summary (Section 4.5) confirms that TR-GNN is the top-AP model on all four dataset configurations.
 
 The value of this work is therefore dual: a temporal-relational message-passing architecture that leads on ranking quality (AP, AUROC), and a decision-driven OAT methodology that reliably converts experimental findings into stable, auditable model improvements.
 
