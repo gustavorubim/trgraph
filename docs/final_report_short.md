@@ -10,6 +10,8 @@ Georgia Institute of Technology CS 7643 Deep Learning, Spring 2026
 
 ### 1.1 Background and Motivation
 
+The goal of this project was to test whether targeted enhancements to graph neural networks can improve fraud detection on financial graphs. We focus on a machine learning question that fits the class directly: when the data are sparse, highly imbalanced, and relational, which parts of a GNN actually matter most for performance? In particular, we study whether adding temporal and relation-aware message passing improves the learned node representations beyond standard GNN baselines, and whether those architectural changes matter more than loss-level tuning on difficult fraud benchmarks.
+
 Financial fraud costs the global economy over $5 trillion annually, with transaction-level detection remaining one of the hardest challenges in applied machine learning [1]. Traditional rule-based systems fail to adapt to evolving fraud patterns, while tabular classifiers discard the rich relational structure embedded in transaction networks. Graph Neural Networks (GNNs) offer a principled way to exploit this structure: by propagating information along edges that represent real financial relationships, GNNs can capture multi-hop behavioral patterns invisible to node-level models.
 
 However, financial graphs present unique difficulties that generic GNNs are not designed to handle. First, transactions carry temporal semantics — the order and timing of interactions distinguish legitimate usage from fraudulent bursts. Second, edges encode heterogeneous relationships (e.g., different transaction types or social connections), and collapsing them into a single edge type discards discriminative signal. Third, fraud is extremely rare: real-world fraud rates of 1–10% create severe class imbalance where standard training objectives fail to prioritize the minority class.
@@ -30,7 +32,7 @@ We classify fraudulent nodes on two public financial graph benchmarks — Ellipt
 
 **Loss functions for imbalance.** Focal loss [9] down-weights easy examples. We test focal, class-balanced CE, and positive sampling as interventions, finding that graph-construction changes outperform loss-side adjustments on DGraphFin.
 
-TR-GNN contributes a lightweight temporal-relational message-passing design paired with a reusable one-at-a-time (OAT) optimization methodology for systematic GNN improvement.
+TR-GNN contributes a lightweight temporal-relational message-passing design paired with a structured one-at-a-time (OAT) optimization workflow for systematic GNN improvement in this project.
 
 ---
 
@@ -55,6 +57,8 @@ TR-GNN contributes a lightweight temporal-relational message-passing design pair
 **Elliptic++ Addr** aggregates transactions to the wallet level, producing a denser graph (avg degree 6.97 vs 2.30) with hub-dominated topology.
 
 **DGraphFin** is a large-scale directed social graph with 11 edge types and extreme class imbalance (1.3% fraud). Nearly 50% of features are missing (encoded as -1), and the graph has uniformly low degree (median 2), making fraud signal propagation a central challenge.
+
+Both datasets are public research benchmarks released by prior academic work [1-3]. The labels indicate fraudulent versus non-fraudulent nodes as defined by the dataset creators, but many nodes are unlabeled and were kept only as graph context during message passing. That setup is useful because it preserves the surrounding network, but it also means label coverage is incomplete. DGraphFin is especially difficult because of heavy feature missingness, while both datasets are anonymized, limiting any fairness analysis to the metadata made available by the benchmark papers.
 
 ### 2.2 Model Architecture
 
@@ -103,9 +107,13 @@ All models share a common training protocol implemented in PyTorch [11] with PyT
 - **Seeds:** 42, 123, 456 for multi-seed stability. Reported standard deviations use population std across the three seeds.
 - **Labels:** Unknown labels are excluded from loss and metrics but retained for message passing, preserving graph connectivity.
 
+From a deep learning perspective, the learned parameters are the hidden layers in the MLP baselines, the graph convolution weights, the relation embeddings, the time embeddings, the TR-GNN message and update MLPs, and the final classifier head. The non-learned parts are the split masks, class-weight calculation, neighbor-sampling procedure, early-stopping rule, evaluation metrics, and OAT promotion gates. Inputs are node features plus typed graph edges and optional time bins; outputs are fraud logits that are converted into ranking metrics such as AP, AUROC, and F1. The main code resources used in this repo were `scripts/run_baselines.py`, `scripts/run_trgnn.py`, `scripts/run_study.py`, and `scripts/run_all.py`.
+
 ### 2.4 Experimental Protocol
 
 Our methodology has two phases. **Phase 1** compares baselines across five models on four dataset/split configurations (Section 3.1), followed by ablation studies (Section 3.2) to identify fragile versus robust design choices. **Phase 2** applies a one-at-a-time (OAT) optimization study on DGraphFin (Section 3.3), where the baseline AP floor motivated systematic intervention testing.
+
+The main new element in the project is the combination of a simple temporal-relational message construction with a gated OAT workflow that turns ablation results into a reproducible model-selection process.
 
 The OAT protocol uses a gated screen-confirm-cumulative flow:
 
@@ -161,6 +169,8 @@ Ablations on seed 42 tested component toggles (relation/time embeddings), loss v
 **Key insight.** Focal loss helps Elliptic++ TX (+7.5% relative AP, where 9.8% fraud rate provides adequate positive signal) but hurts DGraphFin (-8.1%, where 1.3% fraud rate suggests the bottleneck is signal propagation rather than loss calibration). Sum aggregation helps in the ablation settings shown here, and reverse edges are strongly beneficial in the DGraphFin OAT study, pointing toward graph-construction interventions rather than loss-only adjustments.
 
 ### 3.3 OAT Optimization
+
+The first things we tried were stronger baselines and local TR-GNN ablations. Those steps helped us understand the problem and improved Elliptic++ results, but they did not solve DGraphFin, so we moved to a more systematic intervention study.
 
 Ten interventions derived from a systematic bottleneck analysis were tested through the gated OAT protocol on DGraphFin.
 
@@ -239,6 +249,8 @@ The splits and graph construction differ, so this is not a direct comparison. Ho
 
 ### 4.3 Problems Encountered
 
+Before running the full study, we expected three main risks: severe class imbalance, weak signal propagation in sparse graphs, and temporal evaluation that would still be easier than true streaming deployment because message passing remains transductive. The experiments confirmed the first two risks strongly and left the third as an unresolved limitation.
+
 **Extreme class imbalance on DGraphFin.** With only 1.3% fraud among labeled nodes and 2.5M unlabeled background nodes, all baseline models produced AP below 0.04. Standard loss-side interventions (focal loss, class-balanced CE, positive sampling) all failed the screen stage — the bottleneck was graph-level signal propagation, not loss calibration. This required shifting focus to graph-construction interventions.
 
 **Focal loss failure.** Despite theoretical motivation for handling imbalanced data, focal loss degraded DGraphFin AP by 8.1%. The mechanism that helps on Elliptic++ TX (concentrating gradient on hard positives in well-connected neighborhoods) backfires when neighborhoods are sparse and positive signal is weak.
@@ -261,7 +273,7 @@ At DGraphFin's 1.3% fraud prevalence, even our best model (AP 0.056) produces su
 
 This study finds that graph structure is the primary driver of fraud detection performance in our experiments, and that the largest DGraphFin gains came from graph-construction interventions rather than loss-side adjustments. The baseline comparison across five model families showed TR-GNN achieving the highest AP on Elliptic++ TX (0.5255), while all models struggled on DGraphFin (best baseline AP 0.0400). The OAT optimization study identified reverse edges + sum aggregation as the strongest tested combination, improving TR-GNN AP on DGraphFin from 0.0390 to 0.0561 (+43.8% official) and from 0.0293 to 0.0440 (+50.2% temporal), with similar gains appearing in the standard pipeline and with improvements also observed for the other graph models.
 
-The contribution is dual: a temporal-relational message-passing architecture with strong ranking results in this study, and a gated OAT methodology that turns experimental findings into documented model updates for this project. Together they provide a clear record of how the final DGraphFin preset was chosen and validated.
+In class-project terms, the outcome is mixed but positive. We succeeded at improving fraud ranking within the evaluated transductive setup, especially on DGraphFin, but we did not solve the dataset in an absolute sense and we did not establish strong streaming-style temporal generalization. The contribution is dual: a temporal-relational message-passing architecture with strong ranking results in this study, and a gated OAT methodology that turns experimental findings into documented model updates for this project. Together they provide a clear record of how the final DGraphFin preset was chosen and validated.
 
 ---
 
