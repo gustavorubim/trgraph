@@ -9,13 +9,13 @@ Georgia Institute of Technology CS 7643 Deep Learning, Spring 2026
 
 ## Abstract
 
-This report presents a model-evolution study for fraud detection on two financial graph datasets (Elliptic++ and DGraphFin) using five model families: MLP, Deep MLP, GraphSAGE, R-GCN, and TR-GNN. Baseline results show that graph message passing is the dominant performance driver, with TR-GNN achieving the strongest AP on Elliptic++ TX (0.5255 ± 0.0042). DGraphFin remains difficult for all models, with best baseline AP of 0.0400 ± 0.0009 (R-GCN, official split). We then run a one-at-a-time (OAT) optimization study on DGraphFin: the winning cumulative preset (reverse edges + sum aggregation) raises TR-GNN AP from 0.0390 to 0.0561 ± 0.0004 on the official split and from 0.0293 to 0.0440 ± 0.0003 on the temporal split, with gains reproduced in the standard pipeline. Beyond the specific model improvements, the gated screen-confirm-cumulative intervention flow is a reusable methodology for systematic GNN optimization under real-world constraints.
+This report presents a model-evolution study for fraud detection on two financial graph datasets (Elliptic++ and DGraphFin) using five model families: MLP, Deep MLP, GraphSAGE, R-GCN, and TR-GNN. Baseline results show that graph message passing is a major performance driver, with TR-GNN achieving the highest AP on Elliptic++ TX (0.5255 +/- 0.0042). DGraphFin remains difficult for all models, with best baseline AP of 0.0400 +/- 0.0009 (R-GCN, official split). We then run a one-at-a-time (OAT) optimization study on DGraphFin: the winning cumulative preset (reverse edges + sum aggregation) raises TR-GNN AP from 0.0390 to 0.0561 +/- 0.0004 on the official split and from 0.0293 to 0.0440 +/- 0.0003 on the temporal split, with similar gains reproduced in the standard pipeline. Beyond the specific model improvements, the gated screen-confirm-cumulative intervention flow provides a structured way to study GNN optimization within the constraints of this project.
 
 ---
 
 ## 1. Problem and Objectives
 
-Financial fraud detection on transaction graphs is constrained by class imbalance, partial labels, and temporal drift. The objective of this work is not only to propose TR-GNN, but to identify which changes materially improve deployable performance under controlled multi-seed validation.
+Financial fraud detection on transaction graphs is constrained by class imbalance, partial labels, and temporal drift. The objective of this work is not only to propose TR-GNN, but to identify which changes materially improve measured performance under controlled multi-seed validation.
 
 Primary objectives:
 - Establish a baseline capability matrix across model families and dataset configurations.
@@ -200,7 +200,7 @@ flowchart TD
 
 **Figure 2.** TR-GNN message → aggregate → update block with residual path.
 
-The relation and time toggles are independently ablatable, enabling causal contribution testing in Section 4.2.
+The relation and time toggles are independently ablatable, enabling controlled component-attribution testing in Section 4.2.
 
 ### 3.4 Training and Evaluation Pipeline
 
@@ -241,13 +241,13 @@ flowchart LR
 
 **Figure 4.** Ablation taxonomy used before optimization-stage interventions.
 
-Each ablation family tests a null hypothesis about TR-GNN's design. Rejecting a null hypothesis implies the corresponding component is causally necessary for performance.
+Each ablation family tests a null hypothesis about TR-GNN's design. Rejecting a null hypothesis suggests the corresponding component contributes materially to performance under this setup.
 
 **Table 1B. Ablation hypotheses and expected implications.**
 
 | Family | Null hypothesis | If rejected, implies |
 |---|---|---|
-| Component (`use_rel`, `use_time`) | Relation/time embeddings add noise, not signal | These embeddings are causally necessary for ranking quality |
+| Component (`use_rel`, `use_time`) | Relation/time embeddings add noise, not signal | These embeddings contribute materially to ranking quality in this setup |
 | Loss (focal, focal+component) | Cross-entropy is already optimal under class imbalance | Loss calibration is a performance bottleneck |
 | Aggregation (`sum_aggr`) | Mean and sum produce equivalent ranking quality | Neighborhood cardinality carries discriminative signal |
 | Depth (1/2/3 layers) | 2-hop receptive field is optimal | The model needs more or fewer hops for the given topology |
@@ -327,7 +327,7 @@ Five models were evaluated on all four dataset/split configurations, with means 
 
 Key findings:
 - Graph structure dominates gains versus feature-only baselines: GraphSAGE, R-GCN, and TR-GNN improve AP over MLP on every configuration, with gains ranging from roughly 1.5x to 2.4x.
-- TR-GNN is the strongest model on Elliptic++ TX (AP 0.5255), confirming that temporal-relational message passing adds value when temporal signal is well-structured.
+- TR-GNN is the highest-AP model on Elliptic++ TX (AP 0.5255), which is consistent with temporal-relational message passing being useful when temporal signal is well-structured.
 - DGraphFin remains stubbornly low-AP for all models (best: R-GCN at 0.0400 official, GraphSAGE at 0.0312 temporal). Although these values are above the class-prior random AP baseline (~0.013), they are still operationally weak for deployment and motivated the next phase of investigation.
 
 The gap between Elliptic++ and DGraphFin performance suggested that the bottleneck on DGraphFin was not model capacity but something more fundamental: graph sparsity, extreme class imbalance (1.3% fraud), or missing structural signal. Before launching a systematic intervention study, we first needed to understand which TR-GNN design choices were robust and which were fragile.
@@ -408,7 +408,7 @@ Key findings:
 - On Elliptic++ TX, focal loss and depth-3 showed promise (AP 0.5588 and 0.5341 vs. 0.5200 baseline), suggesting that TR-GNN has headroom on well-structured graphs.
 - The contrast reinforced our hypothesis: DGraphFin's problem was not parameter tuning but structural — the model needed better signal propagation pathways, not different loss functions or deeper layers.
 
-**Focal loss asymmetry.** The divergent focal-loss behavior across datasets has a topological explanation. Elliptic++ TX has a 9.8% fraud rate distributed across 49 fragmented connected components (Section 2.2, Table 1A), so positive examples appear in many local neighborhoods and focal loss can effectively concentrate gradient on hard boundary cases, yielding +7.5% relative AP. DGraphFin at 1.3% fraud with uniform sparse connectivity (median degree 2, edge/node ratio 1.16) means the baseline positive signal reaching any node is already extremely weak; focal reweighting shifts the decision boundary without improving the underlying ranking, producing a -8.1% relative AP drop. This asymmetry confirms that loss calibration is only effective when graph-level signal propagation is already adequate.
+**Focal loss asymmetry.** The divergent focal-loss behavior across datasets has a topological explanation. Elliptic++ TX has a 9.8% fraud rate distributed across 49 fragmented connected components (Section 2.2, Table 1A), so positive examples appear in many local neighborhoods and focal loss can effectively concentrate gradient on hard boundary cases, yielding +7.5% relative AP. DGraphFin at 1.3% fraud with uniform sparse connectivity (median degree 2, edge/node ratio 1.16) means the baseline positive signal reaching any node is already extremely weak; focal reweighting shifts the decision boundary without improving the underlying ranking, producing a -8.1% relative AP drop. This asymmetry suggests that loss calibration is most helpful when graph-level signal propagation is already adequate.
 
 **Depth interaction.** Depth 3 helps Elliptic++ TX (AP 0.5341 vs 0.5161 at depth 2) because the fragmented component structure means extended receptive fields can still gather useful local context without reaching uninformative distant nodes. On DGraphFin, where median degree is 2 and P99 degree is 8, a third hop mostly pulls in uninformative or redundant neighbors, leading to over-smoothing (AP 0.0370 vs 0.0399 at depth 2). This observation motivated the OAT study's focus on graph-construction interventions (reverse edges, aggregation) rather than depth tuning.
 
@@ -573,7 +573,7 @@ Consistency check:
 - Study cumulative TR-GNN AP: official 0.0556, temporal 0.0442.
 - External promoted TR-GNN AP: official 0.0561, temporal 0.0440.
 
-Promoted gains transfer from study runner to standard pipeline. Improvements apply to graph models broadly, not feature-only models. The strongest and most consistent promoted gains are on R-GCN and TR-GNN, with TR-GNN as the final top AP model on both splits.
+Promoted gains transfer from study runner to standard pipeline. Improvements apply to graph models broadly, not feature-only models. The largest promoted gains are on R-GCN and TR-GNN, with TR-GNN finishing with the highest mean AP on both promoted DGraphFin splits.
 
 See full promoted plot set in Appendix B.5 and Appendix B.6.
 
@@ -614,10 +614,10 @@ The full per-metric landscape can be reconstructed from earlier sections: Ellipt
 | Temporal | Recall@1000 | 0.0306 | 0.0444 | +0.0138 | +45.1% |
 
 Summary of final landscape:
-- **TR-GNN is the top-AP model on all four dataset configurations** after the promoted preset is applied to DGraphFin. It also leads AUROC on 3 of 4 configurations (R-GCN is highest on Elliptic++ Addr), confirming strong ranking quality from temporal-relational message passing.
+- **TR-GNN has the highest mean AP on all four reported dataset configurations** after the promoted preset is applied to DGraphFin. It also leads AUROC on 3 of 4 configurations (R-GCN is highest on Elliptic++ Addr), though some margins are modest, especially on DGraphFin Temporal.
 - **R-GCN is competitive or better on threshold-dependent metrics** (F1, Recall@100, Recall@1000) on DGraphFin, likely because its relation-specific weight matrices produce sharper decision boundaries even if ranking quality (AP/AUROC) is lower.
 - **The OAT-promoted preset benefits all graph models**, not just TR-GNN. GraphSAGE, R-GCN, and TR-GNN all improve under reverse edges + sum aggregation, while MLP and Deep MLP are unaffected (as expected, since they do not use graph structure).
-- **The largest relative gains are on DGraphFin Temporal** (TR-GNN AP +50.2%), demonstrating that the promoted preset generalizes across split strategies and does not overfit to the official split used during intervention screening.
+- **The largest relative gains are on DGraphFin Temporal** (TR-GNN AP +50.2%), indicating that the promoted preset improves results on both configured split definitions. Because both splits were part of the study gates and both remain transductive, this should not be read as a strong claim about out-of-time generalization.
 
 ---
 
@@ -651,7 +651,7 @@ The most informative external reference point is the DGraphFin paper [3], which 
 
 Because the splits and graph construction differ, this is not a direct apples-to-apples comparison; the result should be interpreted as competitive evidence under our evaluation protocol rather than a definitive state-of-the-art claim. However, the comparison is structurally informative: the DGraphFin paper's undirected edges implicitly double reachability by allowing message flow in both directions on every edge, which is conceptually similar to our typed reverse-edge intervention (I09). Our AP advantage over their TGAT result may stem from preserving directionality via separate relation IDs rather than collapsing to undirected — each direction carries distinct semantics (e.g., "sent funds to" versus "received funds from"), which undirected edges conflate. The baseline TR-GNN without reverse edges (AP 0.039) falls below their TGAT, consistent with the hypothesis that bidirectional reachability — whether via undirected edges or typed reverse edges — is a prerequisite for competitive performance on this graph.
 
-On Elliptic++, Weber et al. [1] reported GCN-based results on the original Elliptic dataset. Our TR-GNN AP of 0.5255 on the temporal split of the extended Elliptic++ TX dataset demonstrates strong temporal-relational modeling, though the dataset extension makes direct comparison to Weber et al.'s numbers imprecise.
+On Elliptic++, Weber et al. [1] reported GCN-based results on the original Elliptic dataset. Our TR-GNN AP of 0.5255 on the temporal split of the extended Elliptic++ TX dataset is a strong result within this repository's evaluation protocol, though the dataset extension and transductive setup make direct comparison to Weber et al.'s numbers imprecise.
 
 ### 5.4 Limitations and risk
 
@@ -663,7 +663,7 @@ On Elliptic++, Weber et al. [1] reported GCN-based results on the original Ellip
 
 ### 5.5 Methodological contribution
 
-The OAT screen → confirm → cumulative protocol is a reusable blueprint for systematic GNN improvement. It controls for single-seed noise (screen uses one seed, confirm requires 3-seed consistency), requires cross-split robustness (official and temporal must both pass gates), and greedily tests interactions before freezing. This produces auditable decisions with explicit gate thresholds rather than ad-hoc tuning, and the full decision trace is serialized in `results/studies/dgraphfin_oat/decisions.json`.
+The OAT screen → confirm → cumulative protocol is a structured workflow for systematic GNN improvement in this project. It controls for single-seed noise (screen uses one seed, confirm requires 3-seed consistency), requires cross-split robustness (official and temporal must both pass gates), and greedily tests interactions before freezing. This produces auditable decisions with explicit gate thresholds rather than ad-hoc tuning, and the full decision trace is serialized in `results/studies/dgraphfin_oat/decisions.json`.
 
 ### 5.6 Ethical Considerations
 
@@ -685,7 +685,7 @@ Several directions could extend this work:
 
 ## 6. Conclusion and Reproducibility
 
-This study demonstrates two connected outcomes. First, the baseline matrix (Section 4.1) and ablation evidence (Section 4.2) showed that graph structure is the primary source of fraud-detection performance, but that local parameter changes could not resolve DGraphFin's low-AP regime. Second, recognizing the bottleneck as structural rather than parametric, the OAT optimization loop (Section 4.3) systematically tested ten hypothesis-driven interventions and identified reverse edges + sum aggregation as the winning combination. The promoted preset (Section 4.4) improved TR-GNN AP from 0.0390 to 0.0561 on the official split (+43.8%) and from 0.0293 to 0.0440 on the temporal split (+50.2%), with gains reproduced in the standard pipeline. The consolidated performance summary (Section 4.5) confirms that TR-GNN is the top-AP model on all four dataset configurations.
+This study supports two connected conclusions. First, the baseline matrix (Section 4.1) and ablation evidence (Section 4.2) showed that graph structure is the primary source of fraud-detection performance in these experiments, but that local parameter changes could not resolve DGraphFin's low-AP regime. Second, recognizing the bottleneck as structural rather than parametric, the OAT optimization loop (Section 4.3) systematically tested ten hypothesis-driven interventions and identified reverse edges + sum aggregation as the winning tested combination. The promoted preset (Section 4.4) improved TR-GNN AP from 0.0390 to 0.0561 on the official split (+43.8%) and from 0.0293 to 0.0440 on the temporal split (+50.2%), with similar gains reproduced in the standard pipeline. The consolidated performance summary (Section 4.5) shows that TR-GNN has the highest mean AP on the four reported configurations, while some margins remain modest.
 
 The value of this work is therefore dual: a temporal-relational message-passing architecture that leads on ranking quality (AP, AUROC), and a decision-driven OAT methodology that reliably converts experimental findings into stable, auditable model improvements.
 
@@ -702,7 +702,7 @@ Operational recommendation:
 2. Use gated intervention flow (screen → confirm → cumulative).
 3. Freeze only interventions that survive multi-seed and cross-split constraints.
 
-In practical terms, this work contributes more than a single model variant: it provides a reusable blueprint for how to evolve fraud GNN systems under real constraints, where robustness across seeds and splits matters as much as raw single-run performance.
+In practical terms, this work contributes more than a single model variant: it provides a documented workflow for how we evolved this fraud GNN system under project constraints, where robustness across seeds and splits mattered as much as raw single-run performance.
 
 Reproducibility artifacts:
 - `configs/dgraphfin_promoted.yaml`
@@ -1009,3 +1009,4 @@ See Section 4.3 for complete gate definitions and thresholds.
   - `configs/dgraphfin_temporal_promoted.yaml`
 
 Note: The Mermaid diagrams in the main text (Figures 1–4, 11, 18) supersede the earlier static PNG architecture diagrams (`model_architectures.png`, `trgnn_detail.png`, `training_pipeline.png`, `ablation_design.png`), which are retained in `docs/figures/` for reference but are not referenced in this report.
+
