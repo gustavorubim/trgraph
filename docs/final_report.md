@@ -226,7 +226,7 @@ Transition: With method fixed, Section 4 evaluates evidence in chronological dec
 
 ### 3.5 Ablation Taxonomy and Intent
 
-Question/goal: Define what each ablation family is trying to falsify.
+Question/goal: Define what each ablation family is trying to test and validate.
 
 ```mermaid
 flowchart LR
