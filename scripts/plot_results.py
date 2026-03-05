@@ -340,6 +340,72 @@ def plot_tsne_embeddings(results_dir: Path, output_dir: Path):
     logger.info(f"Saved t-SNE embeddings to {output_dir / 'tsne_embeddings.png'}")
 
 
+def plot_before_after_ap(results_root: Path, output_path: Path):
+    """Grouped bar chart comparing baseline vs promoted AP on DGraphFin."""
+    model_order = ["MLP", "Deep MLP", "GraphSAGE", "R-GCN", "TR-GNN"]
+    model_keys = ["mlp", "deep_mlp", "graphsage", "rgcn", "trgnn"]
+    seeds = [42, 123, 456]
+
+    configs = {
+        "Official": ("dgraphfin", "dgraphfin_promoted"),
+        "Temporal": ("dgraphfin_temporal", "dgraphfin_temporal_promoted"),
+    }
+
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5), sharey=True)
+
+    for ax, (split_label, (base_dir, prom_dir)) in zip(axes, configs.items()):
+        base_aps = []
+        prom_aps = []
+        for mk in model_keys:
+            b_vals, p_vals = [], []
+            for s in seeds:
+                bp = results_root / base_dir / f"{mk}_seed{s}.json"
+                pp = results_root / prom_dir / f"{mk}_seed{s}.json"
+                if bp.exists():
+                    with open(bp) as f:
+                        b_vals.append(json.load(f)["test_metrics"]["ap"])
+                if pp.exists():
+                    with open(pp) as f:
+                        p_vals.append(json.load(f)["test_metrics"]["ap"])
+            base_aps.append(np.mean(b_vals) if b_vals else 0.0)
+            prom_aps.append(np.mean(p_vals) if p_vals else 0.0)
+
+        x = np.arange(len(model_order))
+        width = 0.35
+        ax.bar(x - width / 2, base_aps, width, label="Baseline", color="#78909c")
+        ax.bar(x + width / 2, prom_aps, width, label="Promoted", color="#1e88e5")
+
+        # Add delta annotations above promoted bars
+        for i, (b, p) in enumerate(zip(base_aps, prom_aps)):
+            delta = p - b
+            if abs(delta) > 1e-6:
+                ax.annotate(
+                    f"+{delta:.4f}",
+                    xy=(x[i] + width / 2, p),
+                    xytext=(0, 4),
+                    textcoords="offset points",
+                    ha="center",
+                    fontsize=8,
+                    color="#1e88e5",
+                    fontweight="bold",
+                )
+
+        ax.set_xlabel("Model")
+        ax.set_ylabel("Mean AP (3 seeds)")
+        ax.set_title(f"DGraphFin {split_label}")
+        ax.set_xticks(x)
+        ax.set_xticklabels(model_order, rotation=30, ha="right")
+        ax.legend()
+        ax.grid(True, alpha=0.3, axis="y")
+
+    fig.suptitle("DGraphFin AP: Baseline vs Promoted Preset", fontsize=13, fontweight="bold")
+    plt.tight_layout()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    logger.info(f"Saved before/after AP chart to {output_path}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate result plots and tables")
     parser.add_argument("--results_dir", type=str, default="results", help="Root results directory")
