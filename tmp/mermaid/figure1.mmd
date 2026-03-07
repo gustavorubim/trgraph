@@ -1,0 +1,5 @@
+flowchart LR
+    A["MLP<br/>Node features only"] --> B["Deep MLP<br/>More capacity"];
+    B --> C["GraphSAGE<br/>+ Neighborhood aggregation"];
+    C --> D["R-GCN<br/>+ Relation-specific transforms"];
+    D --> E["TR-GNN<br/>+ Temporal & relation embeddings"];

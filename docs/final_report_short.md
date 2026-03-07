@@ -6,6 +6,13 @@ Georgia Institute of Technology CS 7643 Deep Learning, Spring 2026
 
 ---
 
+**Table 0. Team contributions.**
+
+| Team member | Technical contributions |
+|---|---|
+| Gustavo Rubim | Contributed equally to problem formulation, model implementation, experiment design, result analysis, figure preparation, and report writing. |
+| Michael Keading | Contributed equally to problem formulation, model implementation, experiment design, result analysis, figure preparation, and report writing. |
+
 ## Abstract
 
 Financial fraud detection on graphs is challenging because transaction networks are temporal, relational, and extremely imbalanced. In this project, we study whether temporal-relational graph neural networks improve node-level fraud detection on two public benchmarks, Elliptic++ and DGraphFin. We evaluate models using Average Precision and pair the core architecture with a structured one-at-a-time optimization protocol over graph construction, model design, and loss choices. Our results indicate that graph-aware architectural decisions matter more than standard loss reweighting on the hardest benchmark: preserving temporal information, modeling relation types, and adding reverse edges were more important than focal or class-balanced losses under severe imbalance. Overall, the project supports temporal-relational message passing as a useful direction for financial fraud detection and identifies graph construction as a primary driver of performance.
@@ -14,7 +21,9 @@ Financial fraud detection on graphs is challenging because transaction networks 
 
 ### 1.1 Background and Motivation
 
-The goal of this project was to test whether targeted enhancements to graph neural networks can improve fraud detection on financial graphs. We focus on a machine learning question that fits the class directly: when the data are sparse, highly imbalanced, and relational, which parts of a GNN actually matter most for performance? In particular, we study whether adding temporal and relation-aware message passing improves the learned node representations beyond standard GNN baselines, and whether those architectural changes matter more than loss-level tuning on difficult fraud benchmarks.
+Fraud detection is hard because the suspicious cases are rare and often only make sense when the full pattern of interactions is visible. In this project, we tested whether a model that uses those connections, their order in time, and their types can rank suspicious cases better on public fraud datasets. If that ranking improves, investigators can review a shorter and more useful list of alerts instead of spending time on many low-value cases.
+
+From a deep learning perspective, the goal was to test whether targeted enhancements to graph neural networks improve fraud detection on financial graphs. We focus on a class-relevant modeling question: when the data are sparse, highly imbalanced, and relational, which parts of a GNN matter most for performance? In particular, we study whether temporal and relation-aware message passing improves learned node representations beyond standard GNN baselines, and whether those architectural changes matter more than loss-level tuning on difficult fraud benchmarks.
 
 Financial fraud costs the global economy over $5 trillion annually, with transaction-level detection remaining one of the hardest challenges in applied machine learning [1]. Traditional rule-based systems fail to adapt to evolving fraud patterns, while tabular classifiers discard the rich relational structure embedded in transaction networks. Graph Neural Networks (GNNs) offer a principled way to exploit this structure: by propagating information along edges that represent real financial relationships, GNNs can capture multi-hop behavioral patterns invisible to node-level models.
 
@@ -68,32 +77,13 @@ Both datasets are public research benchmarks released by prior academic work [1-
 
 We define a capability ladder of five models, each adding one conceptual capability over its predecessor:
 
-```mermaid
-flowchart LR
-    A["MLP<br/>Node features only"] --> B["Deep MLP<br/>More capacity"];
-    B --> C["GraphSAGE<br/>+ Neighborhood aggregation"];
-    C --> D["R-GCN<br/>+ Relation-specific transforms"];
-    D --> E["TR-GNN<br/>+ Temporal & relation embeddings"];
-```
+![Figure 1. Model capability ladder from MLP to TR-GNN.](figures/figure1_capability_ladder.png)
 
 **Figure 1.** Model capability ladder. Each step isolates the contribution of structure, relations, and time.
 
 **TR-GNN** (ours) injects learned relation and time embeddings directly into message computation before aggregation:
 
-```mermaid
-flowchart TD
-    N["Neighbor state h_j"] --> CAT;
-    R["Relation embedding e_rel(r)"] --> CAT;
-    T["Time embedding e_time(t)"] --> CAT;
-    CAT["Concatenate"] --> MLP1["Message MLP"];
-    MLP1 --> AGG["Aggregate over neighbors"];
-    AGG --> U["Update MLP"];
-    H["Current node state h_i"] --> RES["Residual projection"];
-    RES --> ADD["+"];
-    U --> ADD;
-    ADD --> LN["LayerNorm"];
-    LN --> OUT["Updated h_i"];
-```
+![Figure 2. TR-GNN message-passing block.](figures/figure2_trgnn_block.png)
 
 **Figure 2.** TR-GNN message-passing block. Neighbor features are concatenated with relation and time embeddings, passed through a message MLP, aggregated, then combined with the current node state via residual connection and layer normalization.
 
@@ -101,14 +91,22 @@ The relation and time embedding toggles are independently ablatable, enabling co
 
 ### 2.3 Training Details
 
-All models share a common training protocol implemented in PyTorch [11] with PyTorch Geometric:
+All models share a common training protocol implemented in PyTorch [11] with PyTorch Geometric [12]:
 
-- **Optimizer:** Adam [12] with learning rate 0.001 and weight decay 1e-4, chosen for stable convergence under sparse gradients from imbalanced classes.
+- **Optimizer:** Adam [13] with learning rate 0.001 and weight decay 1e-4, chosen for stable convergence under sparse gradients from imbalanced classes.
+
 - **Loss:** Weighted cross-entropy with class weights computed from training split label frequencies, ensuring the loss is calibrated to each dataset's imbalance ratio.
+
 - **Architecture:** hidden_dim=128, 2 GNN layers, dropout=0.3, relation embedding dim=32, time embedding dim=32.
+
 - **Sampling:** Neighbor sampling with fanout [15, 10] (2-hop), batch_size=1024. This samples a fixed-size neighborhood per node to enable mini-batch training on million-node graphs.
+
 - **Training:** 200 maximum epochs with early stopping (patience=20) monitoring validation AP.
+
 - **Seeds:** 42, 123, 456 for multi-seed stability. Reported standard deviations use population std across the three seeds.
+
+- **Preprocessing:** Node features are z-score normalized using train-split statistics only to prevent data leakage. On DGraphFin, missing values (encoded as -1) are left as-is after normalization.
+
 - **Labels:** Unknown labels are excluded from loss and metrics but retained for message passing, preserving graph connectivity.
 
 From a deep learning perspective, the learned parameters are the hidden layers in the MLP baselines, the graph convolution weights, the relation embeddings, the time embeddings, the TR-GNN message and update MLPs, and the final classifier head. The non-learned parts are the split masks, class-weight calculation, neighbor-sampling procedure, early-stopping rule, evaluation metrics, and OAT promotion gates. Inputs are node features plus typed graph edges and optional time bins; outputs are fraud logits that are converted into ranking metrics such as AP, AUROC, and F1. The main code resources used in this repo were `scripts/run_baselines.py`, `scripts/run_trgnn.py`, `scripts/run_study.py`, and `scripts/run_all.py`.
@@ -121,17 +119,7 @@ The main new element in the project is the combination of a simple temporal-rela
 
 The OAT protocol uses a gated screen-confirm-cumulative flow:
 
-```mermaid
-flowchart LR
-    A["Intervention<br/>proposal"] --> B["Screen<br/>seed 42"];
-    B --> C{"dAP >= -0.0005?"};
-    C -- No --> X["Drop"];
-    C -- Yes --> D["Confirm<br/>seeds 42,123,456"];
-    D --> E{"dAP >= +0.001,<br/>2/3 seed wins,<br/>temporal stable?"};
-    E -- No --> Y["Reject"];
-    E -- Yes --> F["Cumulative<br/>greedy path"];
-    F --> G["Promoted preset"];
-```
+![Figure 3. OAT decision flow.](figures/figure3_oat_flow.png)
 
 **Figure 3.** OAT decision flow. Each intervention must pass explicit gates before promotion: screen on one seed to filter noise, confirm on three seeds for robustness, then cumulative testing for interaction effects.
 
@@ -204,6 +192,10 @@ Ten interventions derived from a systematic bottleneck analysis were tested thro
 
 The final promoted preset is **reverse edges + sum aggregation**. Notably, I05 (relative time) and I08 (attention) were individually useful but did not survive cumulative combination. Reverse edges may already capture much of the signal these interventions targeted independently.
 
+![Figure 4. Incremental AP during the cumulative OAT stage.](figures/cumulative_incremental_ap.png)
+
+**Figure 4.** Reverse edges provide most of the gain, sum aggregation adds a smaller positive increment, and later additions do not survive cumulative testing.
+
 ### 3.4 Final Promoted Results
 
 The promoted preset (reverse edges + sum aggregation) was validated in the standard training pipeline with 3-seed evaluation.
@@ -219,11 +211,19 @@ The promoted preset (reverse edges + sum aggregation) was validated in the stand
 | Temporal | AUROC | 0.7963 | 0.8542 | +0.0579 | +7.3% |
 | Temporal | F1 | 0.0705 | 0.0928 | +0.0223 | +31.6% |
 
-![Figure 4. DGraphFin AP before vs after promoted preset by model.](figures/dgraphfin_before_after_ap.png)
+![Figure 5. DGraphFin AP before vs after promoted preset by model.](figures/dgraphfin_before_after_ap.png)
 
-**Figure 4.** Baseline vs promoted AP for all models on DGraphFin. MLP and Deep MLP are unaffected (no graph structure); graph models improve monotonically, with TR-GNN showing the largest gain (+43.8% official, +50.2% temporal).
+**Figure 5.** Baseline vs promoted AP for all models on DGraphFin. MLP and Deep MLP are unaffected (no graph structure); graph models improve monotonically, with TR-GNN showing the largest gain (+43.8% official, +50.2% temporal).
 
 The promoted preset improves all graph models on DGraphFin: GraphSAGE official AP improves by +0.0048, R-GCN by +0.0128, and TR-GNN by +0.0171. Study-runner and standard-pipeline results are close (study: 0.0556/0.0442; pipeline: 0.0561/0.0440), which suggests the gains transfer reliably across the two execution paths used in this repo.
+
+![Figure 6. DGraphFin training loss and validation AP curves.](figures/dgraphfin_promoted_training_curves.png)
+
+**Figure 6.** Training loss keeps decreasing after validation AP has mostly flattened, so early stopping is necessary. The gap indicates mild overfitting pressure on DGraphFin, but validation AP remains stable near the selected epochs rather than collapsing.
+
+![Figure 7. DGraphFin promoted ROC and precision-recall curves.](figures/dgraphfin_promoted_roc_pr_curves.png)
+
+**Figure 7.** ROC and precision-recall curves on DGraphFin after promotion. Under heavy class imbalance, the precision-recall panel is the more informative view, and it shows the graph models maintaining a consistent advantage over the feature-only baselines.
 
 ---
 
@@ -271,6 +271,8 @@ The OAT protocol tests first-order effects and greedy pairwise interactions but 
 
 At DGraphFin's 1.3% fraud prevalence, even our best model (AP 0.056) produces substantial false positives at any useful recall level. Deployment requires human-in-the-loop review, not automated action. Both datasets use anonymized data with no personal identifiers [10], but labels reflect historical enforcement decisions that may embed existing biases. Any deployment should monitor for disparate impact using external metadata not available in these research datasets.
 
+The practical takeaway is narrow but concrete: on difficult financial graphs, effort spent on graph construction and message passing can yield larger gains than effort spent only on reweighting the loss. For a practitioner, that means improving the transaction graph itself may be a better use of time than tuning another imbalance loss.
+
 ---
 
 ## 5. Conclusion
@@ -303,16 +305,17 @@ In class-project terms, the outcome is mixed but positive. We succeeded at impro
 
 [10] Gebru, T., et al. (2021). Datasheets for Datasets. Communications of the ACM.
 
-[11] Fey, M., and Lenssen, J. E. (2019). Fast Graph Representation Learning with PyTorch Geometric. ICLR Workshop.
+[11] Paszke, A., et al. (2019). PyTorch: An Imperative Style, High-Performance Deep Learning Library. NeurIPS.
 
-[12] Kingma, D. P., and Ba, J. (2015). Adam: A Method for Stochastic Optimization. ICLR.
+[12] Fey, M., and Lenssen, J. E. (2019). Fast Graph Representation Learning with PyTorch Geometric. ICLR Workshop.
+
+[13] Kingma, D. P., and Ba, J. (2015). Adam: A Method for Stochastic Optimization. ICLR.
 
 ---
 
 ## Appendix
 
 - **Full report:** See `docs/final_report.md` for extended tables (28 tables), per-seed breakdowns, and complete figure gallery (~50 figures).
-- **GitHub repository:** [https://github.com/gustavorubim/CCS7643-trgraph-project.git](https://github.com/gustavorubim/CCS7643-trgraph-project.git)
 
+- **GitHub repository:** [https://github.com/gustavorubim/CS7643-trgraph-project.git](https://github.com/gustavorubim/CS7643-trgraph-project.git)
 
-*Both students contributed equally to this project.*

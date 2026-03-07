@@ -1,0 +1,12 @@
+flowchart TD
+    N["Neighbor state h_j"] --> CAT;
+    R["Relation embedding e_rel(r)"] --> CAT;
+    T["Time embedding e_time(t)"] --> CAT;
+    CAT["Concatenate"] --> MLP1["Message MLP"];
+    MLP1 --> AGG["Aggregate over neighbors"];
+    AGG --> U["Update MLP"];
+    H["Current node state h_i"] --> RES["Residual projection"];
+    RES --> ADD["Residual add"];
+    U --> ADD;
+    ADD --> LN["LayerNorm"];
+    LN --> OUT["Updated h_i"];

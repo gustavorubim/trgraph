@@ -1,0 +1,9 @@
+flowchart LR
+    A["Intervention<br/>proposal"] --> B["Screen<br/>seed 42"];
+    B --> C{"dAP >= -0.0005?"};
+    C -- No --> X["Drop"];
+    C -- Yes --> D["Confirm<br/>seeds 42,123,456"];
+    D --> E{"dAP >= +0.001,<br/>2/3 seed wins,<br/>temporal stable?"};
+    E -- No --> Y["Reject"];
+    E -- Yes --> F["Cumulative<br/>greedy path"];
+    F --> G["Promoted preset"];
